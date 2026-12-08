@@ -14,6 +14,11 @@
       lib.mkCli = pkgs: args:
         (import ./default.nix).mkCli pkgs ({ iets = iets.packages.${pkgs.stdenv.hostPlatform.system}.default; } // args);
 
+      # tix stubs for commands files: `nix build github:JRMurr/nargs#tix-stubs -o .nargs.tix`.
+      packages = forAll (pkgs: {
+        tix-stubs = pkgs.writeText "nargs.tix" (builtins.readFile ./nargs.tix);
+      });
+
       checks = forAll (pkgs: {
         tree = import ./tests/tree.nix { inherit pkgs; };
       });

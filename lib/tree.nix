@@ -49,7 +49,7 @@ let
       scope = scopeFor outer node;
       kids = lib.mapAttrs (_: drvsWith scope) (children node);
     in
-    if isCommand node then toDrv scope node // kids else kids;
+    if node ? _nargs then toDrv scope node // kids else kids;
 in
 {
   inherit isCommand;
@@ -57,6 +57,9 @@ in
   command = name: args: text: { _nargs = { inherit name args text; }; };
 
   namespace = attrs: attrs // { _nargsNamespace = true; };
+
+  # Identity; typed in nargs.tix so tix checks a `_wrapper` passed through it.
+  wrapper = f: f;
 
   meta = let go = node: {
     runnable = isCommand node;

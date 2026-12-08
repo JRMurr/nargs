@@ -1,0 +1,23 @@
+# Types for nargs commands files (commands.nix and files loaded with callCommands).
+
+# The attrset given to `command`. Reaches every `_wrapper` level as `args`.
+type CommandArgs = { ... };
+
+type Command = { _nargs: { name: string, args: CommandArgs, text: string }, ... };
+type Namespace = { _nargsNamespace: bool, ... };
+
+# What a `_wrapper` receives. It returns bash text; runtime args are "$@".
+#   script: the next layer in; `exec ${script} "$@"` runs it.
+#   parent: runs text inside the enclosing wrapper (identity at the root).
+type WrapperInput = { name: string, script: Derivation, args: CommandArgs, parent: string -> string };
+type Wrapper = WrapperInput -> string;
+
+# Args nargs passes to commands files (only those declared without a default).
+val command :: string -> CommandArgs -> string -> Command;
+val namespace :: { ... } -> Namespace;
+val callCommands :: (path | ({ ... } -> { ... })) -> { ... } -> (Command | Namespace);
+val pkgs :: Pkgs;
+val inputs :: { _: { ... } };
+val self :: { ... };
+# Identity. `_wrapper = wrapper (...)` checks the wrapper; a bare `_wrapper` is not checked.
+val wrapper :: (WrapperInput -> string) -> (WrapperInput -> string);

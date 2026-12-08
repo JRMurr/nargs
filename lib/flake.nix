@@ -53,8 +53,12 @@ let
   nodes = mapAttrs
     (key: node: if node.flake or true then callFlake key else { outPath = srcDir key; })
     lock.nodes;
+
+  # Flake inputs have outputs beyond outPath; tix can't see through `import`.
+  /** type: rootInputs :: { _: { outPath: path | string, ... } } */
+  rootInputs = inputsOf rootKey;
 in
 {
-  inputs = inputsOf rootKey;
+  inputs = rootInputs;
   self = nodes.${rootKey};
 }

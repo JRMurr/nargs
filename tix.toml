@@ -1,0 +1,6 @@
+[context.nargs]
+includes = ["examples/*/commands.nix", "examples/*/commands/**/*.nix"]
+stubs = ["./nargs.tix"]
+
+[project]
+includes = ["lib/*.nix", "tests/*.nix", "examples/**/*.nix", "default.nix", "flake.nix"]

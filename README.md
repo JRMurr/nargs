@@ -88,6 +88,7 @@ Supplied only when declared without a default.
 
 - `command`: `command name args text`.
 - `namespace`, `callCommands`: see above.
+- `wrapper`: identity; lets tix check a `_wrapper`.
 - `inputs`: flake inputs, read from the project's `flake.lock` at runtime. Without a flake: `{}`.
 - `self`: the project flake's outputs. Only for flake projects. The project is not copied unless you interpolate `${self}`.
 - `pkgs`: `inputs.nixpkgs` if present, otherwise the nixpkgs `dev` was built with.
@@ -99,6 +100,28 @@ To use your own pkgs, give `pkgs` a default; it can reference other args:
     system = builtins.currentSystem;
     overlays = [ self.overlays.default ];
   }, ... }:
+```
+
+## Types (tix)
+
+[`nargs.tix`](nargs.tix) types commands files for [tix](https://github.com/JRMurr/tix):
+
+```sh
+nix build github:JRMurr/nargs#tix-stubs -o .nargs.tix   # gitignore it
+```
+
+```toml
+# tix.toml
+[context.nargs]
+includes = ["commands.nix", "commands/**/*.nix"]
+stubs = ["./.nargs.tix"]
+```
+
+`command`, `namespace`, `callCommands`, `pkgs`, `inputs` and `self` are then typed. A bare
+`_wrapper` is not checked; wrap it in `wrapper` (identity at runtime) to check it:
+
+```nix
+_wrapper = wrapper ({ script, parent, ... }: parent ''exec ${script} "$@"'');
 ```
 
 ## mkCli options
@@ -120,6 +143,8 @@ don't make `iets` follow your nixpkgs, which also forces a source build. `NARGS_
 ## Tests
 
 ```sh
-nix flake check   # tree/wrapper tests, sandboxed
+nix flake check         # tree/wrapper tests, sandboxed
+nix flake check ./dev   # `tix check` (dev flake; tix stays out of consumers' locks)
+nix develop ./dev       # shell with tix
 tests/cli.sh      # CLI end to end; also runs with iets if on PATH
 ```
