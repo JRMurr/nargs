@@ -1,0 +1,11 @@
+# No flake: pkgs comes from the nixpkgs `dev` was built with.
+{ pkgs, command, ... }: {
+  greet = command "greet" { } ''echo "hello ''${1:-world}"'' // {
+    loud = command "loud" { } ''echo "HELLO $*"'';
+  };
+
+  # Never evaluated unless run: only the requested command is built.
+  broken = command "broken" { } (throw "broken command evaluated");
+
+  nixpkgs = command "nixpkgs" { } ''echo ${toString pkgs.path}'';
+}
