@@ -2,14 +2,17 @@
   description = "nargs: lazily built Nix command trees behind a small CLI";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  # Not following nixpkgs keeps cache.numtide.com hits; following means building iets from source.
+  inputs.iets.url = "github:numtide/iets";
 
-  outputs = { nixpkgs, ... }:
+  outputs = { nixpkgs, iets, ... }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
-      lib = { inherit (import ./default.nix) mkCli; };
+      lib.mkCli = pkgs: args:
+        (import ./default.nix).mkCli pkgs ({ iets = iets.packages.${pkgs.stdenv.hostPlatform.system}.default; } // args);
 
       checks = forAll (pkgs: {
         tree = import ./tests/tree.nix { inherit pkgs; };

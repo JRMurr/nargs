@@ -1,7 +1,4 @@
 {
-  # mkCli pkgs { name; file; inputs ? "auto"; evaluator ? "nix"; }
+  # mkCli pkgs { name; file; inputs ? "auto"; iets ? null; evaluator ? (iets if given, else nix); }
   mkCli = import ./lib/mkcli.nix;
-
-  # Used by tests/cli.sh.
-  mkCliTest = { name, file }: import ./lib/mkcli.nix (import <nixpkgs> { }) { inherit name file; };
 }

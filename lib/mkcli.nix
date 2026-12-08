@@ -5,8 +5,10 @@ pkgs:
   file,
   # Where flake inputs come from: "auto" | "flake" | "none".
   inputs ? "auto",
+  # iets package; the flake's mkCli supplies it.
+  iets ? null,
   # "nix" | "iets". Overridable at runtime with NARGS_EVALUATOR.
-  evaluator ? "nix",
+  evaluator ? if iets != null then "iets" else "nix",
 }:
 let
   esc = pkgs.lib.escapeShellArg;
@@ -17,7 +19,7 @@ in
 pkgs.writeShellApplication {
   inherit name;
   # git and nix come from the user's PATH so nix matches their daemon.
-  runtimeInputs = [ pkgs.jq ];
+  runtimeInputs = [ pkgs.jq ] ++ pkgs.lib.optional (iets != null) iets;
   text = ''
     NARGS_NAME=${esc name}
     NARGS_LIB=${./.}

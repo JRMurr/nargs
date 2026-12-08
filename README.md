@@ -59,11 +59,14 @@ To use your own pkgs, give `pkgs` a default; it can reference other args:
 | `name`      |          | CLI name                                                        |
 | `file`      |          | commands file, relative to project root                         |
 | `inputs`    | `"auto"` | `"flake"`, `"none"`, or `"auto"` (flake if `flake.nix` exists)  |
-| `evaluator` | `"nix"`  | `"nix"` or `"iets"`; env `NARGS_EVALUATOR` overrides            |
+| `iets`      | flake: bundled; else `null` | iets package to bake in                          |
+| `evaluator` | `"iets"` if `iets` set, else `"nix"` | env `NARGS_EVALUATOR` overrides        |
 
 Project root: `NARGS_ROOT`, else git toplevel, else nearest parent containing `file`.
 
-[iets](https://github.com/numtide/iets) caches evaluation: a warm `dev greet` dropped from ~650 ms (nix) to ~60 ms.
+[iets](https://github.com/numtide/iets) caches evaluation: a warm `dev greet` takes ~60 ms vs ~650 ms with nix.
+The flake bundles it. Add `https://cache.numtide.com` as a substituter or iets builds from source;
+don't make `iets` follow your nixpkgs, which also forces a source build. `NARGS_EVALUATOR=nix` if iets misbehaves.
 
 ## Tests
 

@@ -23,7 +23,11 @@ check_exit() {
   [[ $code == "$want" ]] || fail "$* exited $code, want $want"
 }
 
-dev=$(nix-build --no-out-link "$repo" -A mkCliTest --argstr name dev --argstr file commands.nix)/bin/dev
+# Built through the flake, which bakes in iets.
+dev=$(nix build --no-link --print-out-paths --impure --expr "
+  (builtins.getFlake \"$repo\").lib.mkCli (import <nixpkgs> { }) { name = \"dev\"; file = \"commands.nix\"; }
+")/bin/dev
+grep -q '^NARGS_DEFAULT_EVALUATOR=iets$' "$dev" || fail "default evaluator is not iets"
 
 project() {
   local dir="$work/$1"
@@ -83,11 +87,9 @@ rm -rf "${work:?}"/{plain,nogit,flake}
 echo "evaluator: nix"
 run_suite nix
 
-if command -v iets >/dev/null; then
-  echo "evaluator: iets"
-  run_suite iets
-else
-  echo "evaluator: iets (skipped, not on PATH)"
-fi
+# iets comes from the flake, not PATH.
+! command -v iets >/dev/null || fail "iets on PATH; test would not prove it is baked in"
+echo "evaluator: iets"
+run_suite iets
 
 echo "ok"
