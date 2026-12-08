@@ -19,5 +19,3 @@ val callCommands :: (path | ({ ... } -> { ... })) -> { ... } -> (Command | Names
 val pkgs :: Pkgs;
 val inputs :: { _: { ... } };
 val self :: { ... };
-# Identity. `_wrapper = wrapper (...)` checks the wrapper; a bare `_wrapper` is not checked.
-val wrapper :: (WrapperInput -> string) -> (WrapperInput -> string);

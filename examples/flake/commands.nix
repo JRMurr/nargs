@@ -4,18 +4,17 @@
   self,
   command,
   callCommands,
-  wrapper,
   pkgs ? import inputs.nixpkgs {
     system = builtins.currentSystem;
     overlays = [ self.overlays.default ];
   },
   ...
 }: {
-  # `wrapper` is identity at runtime; it lets tix check the wrapper's type.
-  _wrapper = wrapper ({ name, script, args, ... }: ''
+  /** type: _wrapper :: Wrapper */
+  _wrapper = { name, script, args, ... }: ''
     ${if args.announce or false then ''echo "running ${name}"'' else ""}
     exec ${script} "$@"
-  '');
+  '';
 
   nixpkgs = command "nixpkgs" { announce = true; } ''echo ${inputs.nixpkgs}'';
   pkgs-path = command "pkgs-path" { } ''echo ${toString pkgs.path}'';

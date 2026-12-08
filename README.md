@@ -117,11 +117,12 @@ includes = ["commands.nix", "commands/**/*.nix"]
 stubs = ["./.nargs.tix"]
 ```
 
-`command`, `namespace`, `callCommands`, `pkgs`, `inputs` and `self` are then typed. A bare
-`_wrapper` is not checked; wrap it in `wrapper` (identity at runtime) to check it:
+`command`, `namespace`, `callCommands`, `pkgs`, `inputs` and `self` are then typed. Annotate
+`_wrapper` to check it:
 
 ```nix
-_wrapper = wrapper ({ script, parent, ... }: parent ''exec ${script} "$@"'');
+/** type: _wrapper :: Wrapper */
+_wrapper = { script, parent, ... }: parent ''exec ${script} "$@"'';
 ```
 
 ## mkCli options

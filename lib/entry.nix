@@ -14,7 +14,7 @@ let
   # Supplied only when declared without a default, so a default such as an
   # overlaid `pkgs` wins. `self` exists only for flakes.
   provided = flake // {
-    inherit (nargs) command namespace wrapper;
+    inherit (nargs) command namespace;
     pkgs = basePkgs;
     inherit callCommands;
   };
