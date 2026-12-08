@@ -125,6 +125,25 @@ stubs = ["./.nargs.tix"]
 _wrapper = { script, parent, ... }: parent ''exec ${script} "$@"'';
 ```
 
+## Completions
+
+The package ships bash, zsh and fish completions under `share/`. Each TAB asks `dev`
+for candidates, so they follow edits to the commands file.
+
+Put the CLI in `mkShell`'s `packages` (not `buildInputs`): only then is its `share/` added
+to `XDG_DATA_DIRS`, which direnv exports on `cd`.
+
+- bash: bash-completion loads from `XDG_DATA_DIRS` at TAB time. Nothing else needed.
+- fish: reads its completion path at startup; the
+  [fish-completion-sync](https://github.com/pfgray/fish-completion-sync) plugin updates it
+  when `XDG_DATA_DIRS` changes.
+- zsh, or without direnv: install the script once. It calls `dev` from `PATH`, so one copy
+  covers every project:
+
+```sh
+dev __completions zsh > ~/.zfunc/_dev   # a directory on your fpath
+```
+
 ## mkCli options
 
 | option      | default  | meaning                                                         |

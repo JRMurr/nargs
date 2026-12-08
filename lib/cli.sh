@@ -6,6 +6,50 @@ EXIT_USAGE=2
 
 die() { echo "$NARGS_NAME: $*" >&2; exit 1; }
 
+# Completion script for a shell. It runs `$NARGS_NAME __complete` from PATH at
+# each TAB, so one installed copy serves every project and follows edits.
+completions() {
+  local fn
+  fn=_nargs_${NARGS_NAME//[^a-zA-Z0-9_]/_}
+
+  case $1 in
+    bash) sed -e "s|@fn@|$fn|g" -e "s|@name@|$NARGS_NAME|g" <<'EOS'
+@fn@() {
+  local IFS=$'\n'
+  COMPREPLY=($(compgen -W "$('@name@' __complete "${COMP_WORDS[@]:1:COMP_CWORD-1}" 2>/dev/null | cut -f1)" -- "${COMP_WORDS[COMP_CWORD]}"))
+}
+complete -o default -F @fn@ '@name@'
+EOS
+    ;;
+    zsh) sed -e "s|@fn@|$fn|g" -e "s|@name@|$NARGS_NAME|g" <<'EOS'
+#compdef @name@
+@fn@() {
+  local -a items
+  local line name desc
+  for line in "${(@f)$('@name@' __complete "${(@)words[2,CURRENT-1]}" 2>/dev/null)}"; do
+    [[ -n $line ]] || continue
+    name=${line%%$'\t'*}
+    desc=${line#*$'\t'}
+    items+=("${name//:/\\:}${desc:+:$desc}")
+  done
+  if (( ${#items} )); then _describe command items; else _files; fi
+}
+compdef @fn@ '@name@'
+EOS
+    ;;
+    fish) sed -e "s|@name@|$NARGS_NAME|g" <<'EOS'
+complete -c '@name@' -f -a "('@name@' __complete (commandline -opc)[2..] 2>/dev/null)"
+EOS
+    ;;
+    *) die "completions: unknown shell '$1' (bash, zsh, fish)" ;;
+  esac
+}
+
+if [[ ${1-} == __completions ]]; then
+  completions "${2-}"
+  exit 0
+fi
+
 find_root() {
   if [[ -n ${NARGS_ROOT:-} ]]; then
     echo "$NARGS_ROOT"
@@ -71,8 +115,20 @@ list_commands() {
   ' <<<"$node"
 }
 
-# Longest prefix of argv that names a command or namespace.
 node=$(nargs_eval meta)
+
+# Children of the node the given words reach, as `name<TAB>description`.
+# Prints nothing if a word names no child.
+if [[ ${1-} == __complete ]]; then
+  shift
+  jq -r '
+    reduce $ARGS.positional[] as $w (.; if . == null then null else .children[$w] end)
+    | select(. != null) | .children | to_entries[] | "\(.key)\t\(.value.description)"
+  ' --args "$@" <<<"$node"
+  exit 0
+fi
+
+# Longest prefix of argv that names a command or namespace.
 attr=drvs
 prefix=""
 while (($#)); do

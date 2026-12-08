@@ -28,6 +28,25 @@ dev=$(nix build --no-link --print-out-paths --impure --expr "
   (builtins.getFlake \"$repo\").lib.mkCli (import <nixpkgs> { }) { name = \"dev\"; file = \"commands.nix\"; }
 ")/bin/dev
 grep -q '^NARGS_DEFAULT_EVALUATOR=iets$' "$dev" || fail "default evaluator is not iets"
+share=$(dirname "$dev")/../share
+fish=$(nix-build --no-out-link '<nixpkgs>' -A fish)/bin/fish
+zsh=$(nix-build --no-out-link '<nixpkgs>' -A zsh)/bin/zsh
+
+# Completion candidates via each shell's script, for the words typed so far.
+# The scripts find `dev` on PATH.
+devbin=$(dirname "$dev")
+complete_bash() {
+  PATH=$devbin:$PATH bash -c 'source "$1"; COMP_WORDS=("${@:2}"); COMP_CWORD=$(($# - 2)); _nargs_dev; printf "%s\n" "${COMPREPLY[@]}"' \
+    _ "$share/bash-completion/completions/dev" dev "$@"
+}
+complete_fish() {
+  PATH=$devbin:$PATH "$fish" --no-config -c 'source $argv[1]; complete -C "dev $argv[2]"' "$share/fish/vendor_completions.d/dev.fish" "$*"
+}
+# _describe is stubbed to print what it was given.
+complete_zsh() {
+  PATH=$devbin:$PATH "$zsh" -fc 'compdef() { :; }; _describe() { print -rl -- "${(@P)2}"; }; source "$1"; words=(dev "${@:2}"); CURRENT=$#words; _nargs_dev' \
+    _ "$share/zsh/site-functions/_dev" "$@"
+}
 
 project() {
   local dir="$work/$1"
@@ -54,6 +73,20 @@ check "tools hello" "$dev" tools
 check_exit 2 "$dev" tools nope
 check_exit 1 "$dev" broken
 check_exit 2 "$dev" nope
+
+# Completion: children of the node the typed words reach, with descriptions.
+check $'broken\t\ngreet\tsay hello\nmisc\t\nnixpkgs\t\ntools\t' "$dev" __complete
+check $'loud\t' "$dev" __complete greet
+check $'echo\tprint args' "$dev" __complete misc
+check "" "$dev" __complete nope
+check "" "$dev" __complete greet loud
+check "greet" complete_bash gr
+check $'echo' complete_bash misc ""
+check $'greet\tsay hello' complete_fish gr
+check $'echo\tprint args' complete_fish misc ""
+check $'echo:print args' complete_zsh misc ""
+check $'broken\ngreet:say hello\nmisc\nnixpkgs\ntools' complete_zsh ""
+"$dev" __completions bash | cmp -s - "$share/bash-completion/completions/dev" || fail "__completions bash differs from shipped file"
 
 mkdir -p sub && cd sub
 check "hello world" "$dev" greet
