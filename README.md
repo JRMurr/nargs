@@ -6,15 +6,15 @@ Define commands as a Nix attrset; a small CLI evaluates and builds only the one 
 ```nix
 # commands.nix
 { pkgs, inputs, command, ... }: {
-  # Optional. args = the attrset given to `command`; runtime args are "$@".
+  # Optional. `args` = the `args` given to `command`; runtime args are "$@".
   _wrapper = { name, script, args, ... }:
     if args.sandbox or false
     then ''exec ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / ${script} "$@"''
     else ''exec ${script} "$@"'';
 
-  deploy = command "deploy" { sandbox = true; } ''echo "deploying $1"'';
+  deploy = command "deploy" { args.sandbox = true; } ''echo "deploying $1"'';
 
-  db = command "db" { } ''echo db'' // {
+  db = command "db" { description = "database tools"; } ''echo db'' // {
     migrate = command "migrate" { } ''echo "migrating $*"'';
   };
 }
@@ -27,7 +27,7 @@ packages = [ (nargs.lib.mkCli pkgs { name = "dev"; file = "commands.nix"; }) ];
 
 ```console
 $ dev
-db
+db          database tools
 db migrate
 deploy
 $ dev db migrate --all
@@ -86,7 +86,7 @@ A nested wrapper replaces the outer one; call `parent text` to run inside it ins
 
 Supplied only when declared without a default.
 
-- `command`: `command name args text`.
+- `command`: `command name opts text`. `opts`: `description` (shown by `dev`), `args` (given to wrappers). Other keys are an error.
 - `namespace`, `callCommands`: see above.
 - `wrapper`: identity; lets tix check a `_wrapper`.
 - `inputs`: flake inputs, read from the project's `flake.lock` at runtime. Without a flake: `{}`.

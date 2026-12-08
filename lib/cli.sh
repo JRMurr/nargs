@@ -56,12 +56,18 @@ entry=(
   --argstr nixpkgs "$NARGS_NIXPKGS"
 )
 
-# Prints the runnable command paths under a meta node, prefixed by $prefix.
+# Prints the runnable command paths under a meta node, prefixed by $prefix,
+# with descriptions aligned after the widest path.
 list_commands() {
   jq -r --arg prefix "$prefix" '
     def cmds(p): .children | to_entries[] | (p + [.key]) as $q
-      | (if .value.runnable then $q | join(" ") else empty end), (.value | cmds($q));
-    [cmds(if $prefix == "" then [] else [$prefix] end)] | sort[]
+      | (if .value.runnable then { path: ($q | join(" ")), description: .value.description } else empty end),
+        (.value | cmds($q));
+    [cmds(if $prefix == "" then [] else [$prefix] end)] | sort_by(.path)
+    | (map(.path | length) | max // 0) as $width
+    | .[]
+    | if .description == "" then .path
+      else .path + (" " * ($width - (.path | length) + 2)) + .description end
   ' <<<"$node"
 }
 

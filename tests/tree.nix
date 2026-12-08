@@ -11,9 +11,9 @@ let
       exec ${script} "$@"
     '';
 
-    hello = command "hello" { } ''echo "hello $*"'';
+    hello = command "hello" { description = "say hello"; } ''echo "hello $*"'';
 
-    db = command "db" { sandbox = true; } ''echo db'' // {
+    db = command "db" { args.sandbox = true; } ''echo db'' // {
       migrate = command "migrate" { } ''echo "migrate $#: $1"'';
     };
 
@@ -45,7 +45,7 @@ let
         echo "ns ${name} tag=${args.tag or "-"}"
         exec ${script} "$@"
       '';
-      cmd = command "cmd" { tag = "t"; } ''echo "cmd $*"'';
+      cmd = command "cmd" { args.tag = "t"; } ''echo "cmd $*"'';
     };
 
     override = namespace {
@@ -75,16 +75,19 @@ let
 
   expectedMeta = {
     runnable = false;
+    description = "";
     children = {
-      hello = { runnable = true; children = { }; };
+      hello = { runnable = true; description = "say hello"; children = { }; };
       db = {
         runnable = true;
-        children.migrate = { runnable = true; children = { }; };
+        description = "";
+        children.migrate = { runnable = true; description = ""; children = { }; };
       };
-      broken = { runnable = true; children = { }; };
+      broken = { runnable = true; description = ""; children = { }; };
       tools = {
         runnable = false;
-        children.lint = { runnable = true; children = { }; };
+        description = "";
+        children.lint = { runnable = true; description = ""; children = { }; };
       };
     };
   };
@@ -93,6 +96,20 @@ let
     testMeta = {
       expr = nargs.meta tree;
       expected = expectedMeta;
+    };
+
+    # A misspelled option fails instead of being silently ignored.
+    testUnknownOpt = {
+      expr = (builtins.tryEval (builtins.deepSeq
+        (nargs.meta { x = command "x" { descrption = "typo"; } "true"; }) null)).success;
+      expected = false;
+    };
+
+    # Wrapper values belong under `args`.
+    testFlatArgsRejected = {
+      expr = (builtins.tryEval (builtins.deepSeq
+        (nargs.meta { x = command "x" { sandbox = true; } "true"; }) null)).success;
+      expected = false;
     };
   };
 

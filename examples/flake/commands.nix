@@ -16,7 +16,7 @@
     exec ${script} "$@"
   '';
 
-  nixpkgs = command "nixpkgs" { announce = true; } ''echo ${inputs.nixpkgs}'';
+  nixpkgs = command "nixpkgs" { args.announce = true; } ''echo ${inputs.nixpkgs}'';
   pkgs-path = command "pkgs-path" { } ''echo ${toString pkgs.path}'';
   overlay = command "overlay" { } ''echo ${pkgs.nargsGreeting}'' // {
     ns = callCommands ./commands/overlay.nix { inherit pkgs; };

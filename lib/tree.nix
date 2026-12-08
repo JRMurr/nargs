@@ -1,6 +1,7 @@
 # Command tree: definition, metadata and build.
 #
-# A command node is `{ _nargs = { name; args; text; }; <child> = <node>; ... }`.
+# A command node is `{ _nargs = { name; opts; text; }; <child> = <node>; ... }`.
+# `opts` is nargs's own: `{ description ? ""; args ? {}; }`; `args` goes to wrappers.
 # A namespace node is `{ _nargsNamespace = true; <child> = <node>; ... }`: not runnable.
 # The tree root is a plain attrset of nodes.
 # Any node (root included) may set `_wrapper`, scoped to itself and its subtree.
@@ -10,6 +11,15 @@ let
   inherit (pkgs) lib;
 
   reserved = [ "_nargs" "_nargsNamespace" "_wrapper" ];
+
+  knownOpts = [ "description" "args" ];
+
+  # Throws on keys nargs doesn't know, e.g. a typo or a wrapper value outside `args`.
+  checkOpts = name: opts:
+    let unknown = builtins.filter (k: !(builtins.elem k knownOpts)) (builtins.attrNames opts);
+    in
+    if unknown == [ ] then opts
+    else throw "nargs: command '${name}': unknown option(s) ${builtins.toJSON unknown}; known: ${builtins.toJSON knownOpts}; wrapper values go under `args`";
 
   defaultWrapper = { script, ... }: ''exec ${script} "$@"'';
 
@@ -39,7 +49,8 @@ let
 
   toDrv = scope: node:
     let
-      inherit (node._nargs) name args text;
+      inherit (node._nargs) name text;
+      args = node._nargs.opts.args or { };
       script = pkgs.writeShellScript "${name}-inner" text;
     in
     pkgs.writeShellScript name (scope.wrap { inherit name script args; });
@@ -54,12 +65,15 @@ in
 {
   inherit isCommand;
 
-  command = name: args: text: { _nargs = { inherit name args text; }; };
+  # `opts` is checked lazily: only when listing or building this command.
+  command = name: opts: text: { _nargs = { inherit name text; opts = checkOpts name opts; }; };
 
   namespace = attrs: attrs // { _nargsNamespace = true; };
 
+  # Listing forces each command's `opts` (and its description), never its text.
   meta = let go = node: {
     runnable = isCommand node;
+    description = if isCommand node then node._nargs.opts.description or "" else "";
     children = lib.mapAttrs (_: go) (children node);
   }; in go;
 

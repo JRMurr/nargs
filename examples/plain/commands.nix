@@ -1,6 +1,6 @@
 # No flake: pkgs comes from the nixpkgs `dev` was built with.
 { pkgs, command, namespace, callCommands, ... }: {
-  greet = command "greet" { } ''echo "hello ''${1:-world}"'' // {
+  greet = command "greet" { description = "say hello"; } ''echo "hello ''${1:-world}"'' // {
     loud = command "loud" { } ''echo "HELLO $*"'';
   };
 
@@ -10,7 +10,7 @@
   tools = callCommands ./commands/tools.nix { greeting = "yo"; };
 
   misc = namespace {
-    echo = command "echo" { } ''echo "$@"'';
+    echo = command "echo" { description = "print args"; } ''echo "$@"'';
   };
 
   nixpkgs = command "nixpkgs" { } ''echo ${toString pkgs.path}'';

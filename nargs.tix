@@ -1,9 +1,12 @@
 # Types for nargs commands files (commands.nix and files loaded with callCommands).
 
-# The attrset given to `command`. Reaches every `_wrapper` level as `args`.
+# Values for wrappers: `opts.args`. Reaches every `_wrapper` level as `args`.
 type CommandArgs = { ... };
 
-type Command = { _nargs: { name: string, args: CommandArgs, text: string }, ... };
+# nargs's own options, the second argument to `command`. Unknown keys fail at eval time.
+type CommandOpts = { description?: string, args?: CommandArgs };
+
+type Command = { _nargs: { name: string, opts: CommandOpts, text: string }, ... };
 type Namespace = { _nargsNamespace: bool, ... };
 
 # What a `_wrapper` receives. It returns bash text; runtime args are "$@".
@@ -13,7 +16,7 @@ type WrapperInput = { name: string, script: Derivation, args: CommandArgs, paren
 type Wrapper = WrapperInput -> string;
 
 # Args nargs passes to commands files (only those declared without a default).
-val command :: string -> CommandArgs -> string -> Command;
+val command :: string -> CommandOpts -> string -> Command;
 val namespace :: { ... } -> Namespace;
 val callCommands :: (path | ({ ... } -> { ... })) -> { ... } -> (Command | Namespace);
 val pkgs :: Pkgs;

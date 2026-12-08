@@ -47,7 +47,7 @@ check "hello world" "$dev" greet
 check "hello you" "$dev" greet you
 check "HELLO a b" "$dev" greet loud a b
 check "$nixpkgs" "$dev" nixpkgs
-check $'broken\ngreet\ngreet loud\nmisc echo\nnixpkgs\ntools hello' "$dev"
+check $'broken\ngreet        say hello\ngreet loud\nmisc echo    print args\nnixpkgs\ntools hello' "$dev"
 check "yo" "$dev" tools hello
 check "a b" "$dev" misc echo a b
 check "tools hello" "$dev" tools
@@ -60,7 +60,7 @@ check "hello world" "$dev" greet
 cd "$plain"
 
 # Edits apply without rebuilding dev.
-sed -i 's/hello/howdy/' commands.nix
+sed -i 's/echo "hello/echo "howdy/' commands.nix
 check "howdy world" "$dev" greet
 
 # No git: walk up to the commands file.
