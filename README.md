@@ -7,7 +7,7 @@ Define commands as a Nix attrset; a small CLI evaluates and builds only the one 
 # commands.nix
 { pkgs, inputs, command, ... }: {
   # Optional. args = the attrset given to `command`; runtime args are "$@".
-  _wrapper = { name, script, args }:
+  _wrapper = { name, script, args, ... }:
     if args.sandbox or false
     then ''exec ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / ${script} "$@"''
     else ''exec ${script} "$@"'';
@@ -34,11 +34,60 @@ $ dev db migrate --all
 migrating --all
 ```
 
+## Namespaces
+
+```nix
+# commands.nix
+{ pkgs, command, namespace, callCommands, ... }: {
+  # Calls the file like commands.nix (declared args), plus overrides.
+  db = callCommands ./commands/db.nix { inherit pkgs; };
+
+  tools = namespace {
+    lint = command "lint" { } ''echo lint'';
+  };
+}
+
+# commands/db.nix
+{ pkgs, command, ... }: {
+  migrate = command "migrate" { } ''${pkgs.sqlite}/bin/sqlite3 db.sqlite < migrate.sql'';
+}
+```
+
+`dev db migrate` runs a command; `dev db` lists the namespace. Plain attrsets are not walked:
+mark them with `namespace` (or use `callCommands`). A file that returns a `command` stays runnable.
+
+## Wrappers
+
+`_wrapper` may sit on any node (root, namespace or command) and applies to that subtree.
+It receives `{ name, script, args, parent }` and returns bash text; `script` is the next layer in.
+A nested wrapper replaces the outer one; call `parent text` to run inside it instead.
+
+```nix
+{
+  _wrapper = { script, ... }: ''export RUST_LOG=info; exec ${script} "$@"'';
+
+  stubs = namespace {
+    # Extend: root runs first (RUST_LOG set), then bwrap.
+    _wrapper = { script, parent, ... }: parent ''
+      exec ${pkgs.bubblewrap}/bin/bwrap --dev-bind / / ${script} "$@"
+    '';
+    nixos = command "nixos" { } ''...'';
+  };
+
+  docs = namespace {
+    # Override: root wrapper skipped.
+    _wrapper = { script, ... }: ''exec ${script} "$@"'';
+    serve = command "serve" { } ''...'';
+  };
+}
+```
+
 ## Arguments to commands.nix
 
 Supplied only when declared without a default.
 
 - `command`: `command name args text`.
+- `namespace`, `callCommands`: see above.
 - `inputs`: flake inputs, read from the project's `flake.lock` at runtime. Without a flake: `{}`.
 - `self`: the project flake's outputs. Only for flake projects. The project is not copied unless you interpolate `${self}`.
 - `pkgs`: `inputs.nixpkgs` if present, otherwise the nixpkgs `dev` was built with.

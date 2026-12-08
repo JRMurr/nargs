@@ -14,20 +14,33 @@ let
   # Supplied only when declared without a default, so a default such as an
   # overlaid `pkgs` wins. `self` exists only for flakes.
   provided = flake // {
-    inherit (nargs) command;
+    inherit (nargs) command namespace;
     pkgs = basePkgs;
+    inherit callCommands;
   };
 
-  def = import (root + "/" + file);
-  defArgs = builtins.functionArgs def;
-  required = builtins.removeAttrs defArgs (builtins.filter (n: defArgs.${n}) (builtins.attrNames defArgs));
+  # Like callPackage: `provided` fills declared args without defaults;
+  # `overrides` fill any declared arg.
+  call = def: overrides:
+    let
+      defArgs = builtins.functionArgs def;
+      required = builtins.removeAttrs defArgs (builtins.filter (n: defArgs.${n}) (builtins.attrNames defArgs));
+    in
+    if builtins.isFunction def
+    then def (builtins.intersectAttrs required provided // builtins.intersectAttrs defArgs overrides)
+    else def;
 
-  tree = if builtins.isFunction def then def (builtins.intersectAttrs required provided) else def;
+  # A file (or function) of commands, as a namespace unless it is itself a command.
+  callCommands = fileOrFn: overrides:
+    let
+      def = if builtins.isFunction fileOrFn then fileOrFn else import fileOrFn;
+      result = call def overrides;
+    in
+    if nargs.isCommand result then result else nargs.namespace result;
+
+  tree = call (import (root + "/" + file)) { };
 in
 {
-  info = {
-    meta = nargs.meta tree;
-    commands = nargs.commandList tree;
-  };
+  meta = nargs.meta tree;
   drvs = nargs.drvs tree;
 }

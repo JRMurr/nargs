@@ -56,27 +56,35 @@ entry=(
   --argstr nixpkgs "$NARGS_NIXPKGS"
 )
 
-info=$(nargs_eval info)
-list_commands() { jq -r '.commands[]' <<<"$info"; }
+# Prints the runnable command paths under a meta node, prefixed by $prefix.
+list_commands() {
+  jq -r --arg prefix "$prefix" '
+    def cmds(p): .children | to_entries[] | (p + [.key]) as $q
+      | (if .value.runnable then $q | join(" ") else empty end), (.value | cmds($q));
+    [cmds(if $prefix == "" then [] else [$prefix] end)] | sort[]
+  ' <<<"$node"
+}
 
-if (($# == 0)); then
-  list_commands
-  exit 0
-fi
-
-# Longest prefix of argv that names a command.
-node=$(jq -c '.meta' <<<"$info")
+# Longest prefix of argv that names a command or namespace.
+node=$(nargs_eval meta)
 attr=drvs
+prefix=""
 while (($#)); do
   child=$(jq -c --arg w "$1" '.children[$w] // empty' <<<"$node")
   [[ -n $child ]] || break
   node=$child
   attr+=".$(jq -n --arg w "$1" '$w')"
+  prefix+="${prefix:+ }$1"
   shift
 done
 
 if [[ $(jq -r '.runnable' <<<"$node") != true ]]; then
-  echo "$NARGS_NAME: unknown command: $1" >&2
+  if (($# == 0)); then
+    list_commands
+    exit 0
+  fi
+
+  echo "$NARGS_NAME: unknown command: ${prefix:+$prefix }$1" >&2
   list_commands >&2
   exit "$EXIT_USAGE"
 fi

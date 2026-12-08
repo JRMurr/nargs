@@ -47,7 +47,11 @@ check "hello world" "$dev" greet
 check "hello you" "$dev" greet you
 check "HELLO a b" "$dev" greet loud a b
 check "$nixpkgs" "$dev" nixpkgs
-check $'broken\ngreet\ngreet loud\nnixpkgs' "$dev"
+check $'broken\ngreet\ngreet loud\nmisc echo\nnixpkgs\ntools hello' "$dev"
+check "yo" "$dev" tools hello
+check "a b" "$dev" misc echo a b
+check "tools hello" "$dev" tools
+check_exit 2 "$dev" tools nope
 check_exit 1 "$dev" broken
 check_exit 2 "$dev" nope
 
@@ -74,6 +78,7 @@ locked=$(nix eval --raw --impure --expr "(builtins.getFlake \"$flake\").inputs.n
 check $'running nixpkgs\n'"$locked" "$dev" nixpkgs
 check "$locked" "$dev" pkgs-path
 check "overlaid" "$dev" overlay
+check "overlaid" "$dev" overlay ns greeting
 check $'hi from input\n'"$locked" "$dev" greeting
 
 # The project is not copied to the store: an unreadable tracked file is fine.
