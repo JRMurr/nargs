@@ -69,6 +69,13 @@ git add -A
 locked=$(nix eval --raw --impure --expr "(builtins.getFlake \"$flake\").inputs.nixpkgs.outPath")
 check $'running nixpkgs\n'"$locked" "$dev" nixpkgs
 check "$locked" "$dev" pkgs-path
+check "overlaid" "$dev" overlay
+check $'hi from input\n'"$locked" "$dev" greeting
+
+# The project is not copied to the store: an unreadable tracked file is fine.
+echo secret >unreadable && git add unreadable && chmod 000 unreadable
+check "overlaid" "$dev" overlay
+chmod 644 unreadable
 
 rm -rf "${work:?}"/{plain,nogit,flake}
 }

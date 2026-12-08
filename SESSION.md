@@ -1,6 +1,7 @@
 # Deferred
 
-- Flake mode with the `nix` evaluator: `builtins.getFlake root` copies the whole repo to the store every run (slow on big repos). Consider reading `flake.lock` flake-compat style.
+- `lib/flake.nix` lock resolver is only tested with `path` inputs (absolute + relative, `follows`); github/git/`dir` inputs untested (need network).
+- `self` lacks sourceInfo attrs (rev, lastModified, narHash).
 - Plain mode evaluates all of nixpkgs for `pkgs` even when commands don't use it (`writeShellScript` needs it).
 - CLI spawns `jq` once per argv word while resolving; fine for now.
 - `tests/cli.sh` is not in `nix flake check` (needs a daemon).

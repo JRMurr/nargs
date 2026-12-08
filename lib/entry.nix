@@ -2,32 +2,27 @@
 { root, file, inputs ? "auto", nixpkgs }:
 let
   useFlake = inputs == "flake" || (inputs == "auto" && builtins.pathExists (root + "/flake.nix"));
-  flakeInputs = if useFlake then (builtins.getFlake root).inputs else { };
+  flake = if useFlake then import ./flake.nix { inherit root; } else { inputs = { }; };
 
   basePkgs =
-    if flakeInputs ? nixpkgs
-    then flakeInputs.nixpkgs.legacyPackages.${builtins.currentSystem}
+    if flake.inputs ? nixpkgs
+    then flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem}
     else import nixpkgs { };
 
   nargs = import ./tree.nix { pkgs = basePkgs; };
 
-  # Supplied whenever declared.
-  provided = {
+  # Supplied only when declared without a default, so a default such as an
+  # overlaid `pkgs` wins. `self` exists only for flakes.
+  provided = flake // {
     inherit (nargs) command;
-    inputs = flakeInputs;
-  } // (if flakeInputs ? nixpkgs then { pkgs = basePkgs; } else { });
-
-  # Supplied only when declared without a default.
-  fallback = { pkgs = basePkgs; };
+    pkgs = basePkgs;
+  };
 
   def = import (root + "/" + file);
   defArgs = builtins.functionArgs def;
   required = builtins.removeAttrs defArgs (builtins.filter (n: defArgs.${n}) (builtins.attrNames defArgs));
 
-  tree =
-    if builtins.isFunction def
-    then def (builtins.intersectAttrs required fallback // builtins.intersectAttrs defArgs provided)
-    else def;
+  tree = if builtins.isFunction def then def (builtins.intersectAttrs required provided) else def;
 in
 {
   info = {

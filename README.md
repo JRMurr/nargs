@@ -36,11 +36,21 @@ migrating --all
 
 ## Arguments to commands.nix
 
-Only declared ones are passed.
+Supplied only when declared without a default.
 
 - `command`: `command name args text`.
-- `inputs`: flake inputs from the project's `flake.lock`, or `{}` without a flake.
-- `pkgs`: `inputs.nixpkgs` if present; otherwise the nixpkgs `dev` was built with, unless `pkgs` has a default.
+- `inputs`: flake inputs, read from the project's `flake.lock` at runtime. Without a flake: `{}`.
+- `self`: the project flake's outputs. Only for flake projects. The project is not copied unless you interpolate `${self}`.
+- `pkgs`: `inputs.nixpkgs` if present, otherwise the nixpkgs `dev` was built with.
+
+To use your own pkgs, give `pkgs` a default; it can reference other args:
+
+```nix
+{ inputs, self, command, pkgs ? import inputs.nixpkgs {
+    system = builtins.currentSystem;
+    overlays = [ self.overlays.default ];
+  }, ... }:
+```
 
 ## mkCli options
 
