@@ -23,7 +23,7 @@
       });
 
       devShells = forAll (pkgs: {
-        default = pkgs.mkShell { packages = [ (tixFor pkgs) pkgs.jq ]; };
+        default = pkgs.mkShell { packages = [ (tixFor pkgs) pkgs.jq pkgs.cargo pkgs.rustc ]; };
       });
     };
 }

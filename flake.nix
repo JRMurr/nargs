@@ -21,6 +21,7 @@
 
       checks = forAll (pkgs: {
         tree = import ./tests/tree.nix { inherit pkgs; };
+        mkcli = import ./tests/mkcli.nix { inherit pkgs; };
       });
     };
 }

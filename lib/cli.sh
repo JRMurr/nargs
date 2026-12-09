@@ -37,8 +37,16 @@ EOS
 compdef @fn@ '@name@'
 EOS
     ;;
-    fish) sed -e "s|@name@|$NARGS_NAME|g" <<'EOS'
-complete -c '@name@' -f -a "('@name@' __complete (commandline -opc)[2..] 2>/dev/null)"
+    fish) sed -e "s|@fn@|$fn|g" -e "s|@name@|$NARGS_NAME|g" <<'EOS'
+function @fn@
+  set -l items ('@name@' __complete (commandline -opc)[2..] 2>/dev/null)
+  if set -q items[1]
+    printf '%s\n' $items
+  else
+    __fish_complete_path (commandline -ct)
+  end
+end
+complete -c '@name@' -f -a "(@fn@)"
 EOS
     ;;
     *) die "completions: unknown shell '$1' (bash, zsh, fish)" ;;
@@ -52,20 +60,23 @@ fi
 
 find_root() {
   if [[ -n ${NARGS_ROOT:-} ]]; then
-    echo "$NARGS_ROOT"
+    realpath "$NARGS_ROOT"
     return
   fi
 
-  if git rev-parse --show-toplevel 2>/dev/null; then
+  local toplevel
+  if toplevel=$(git rev-parse --show-toplevel 2>/dev/null) && [[ -e $toplevel/$NARGS_FILE ]]; then
+    echo "$toplevel"
     return
   fi
 
   local dir=$PWD
-  while [[ $dir != / ]]; do
-    if [[ -e $dir/$NARGS_FILE ]]; then
+  while true; do
+    if [[ -e ${dir%/}/$NARGS_FILE ]]; then
       echo "$dir"
       return
     fi
+    [[ $dir != / ]] || break
     dir=$(dirname "$dir")
   done
 
@@ -75,18 +86,19 @@ find_root() {
 # Evaluates an attr of entry.nix to JSON.
 nargs_eval() {
   case $evaluator in
-    nix) nix eval --quiet --impure --json --file "${entry[@]}" "$1" ;;
+    nix) nix-instantiate --eval --strict --json "${entry[@]}" -A "$1" ;;
     iets) iets eval --impure --json "${entry[@]}" -A "$1" ;;
     *) die "unknown evaluator: $evaluator" ;;
   esac
 }
 
-# Builds an attr path of entry.nix and prints the out path.
+# Builds the command at a JSON list of keys and prints the out path.
+# Keys go in as data, not an -A path, so none needs quoting or can be a functor.
 nargs_build() {
   case $evaluator in
-    nix) nix-build --quiet --no-out-link "${entry[@]}" -A "$1" ;;
+    nix) nix-build --quiet --no-out-link "${entry[@]}" --argstr path "$1" -A drv ;;
     # Without -o, iets links nothing: the same as --no-out-link.
-    iets) iets build --impure "${entry[@]}" -A "$1" ;;
+    iets) iets build --impure "${entry[@]}" --argstr path "$1" -A drv ;;
     *) die "unknown evaluator: $evaluator" ;;
   esac
 }
@@ -100,14 +112,14 @@ entry=(
   --argstr nixpkgs "$NARGS_NIXPKGS"
 )
 
-# Prints the runnable command paths under a meta node, prefixed by $prefix,
-# with descriptions aligned after the widest path.
+# Prints the runnable commands under a meta node as paths from the root
+# (the node is at $path), with descriptions aligned after the widest path.
 list_commands() {
-  jq -r --arg prefix "$prefix" '
-    def cmds(p): .children | to_entries[] | (p + [.key]) as $q
-      | (if .value.runnable then { path: ($q | join(" ")), description: .value.description } else empty end),
-        (.value | cmds($q));
-    [cmds(if $prefix == "" then [] else [$prefix] end)] | sort_by(.path)
+  jq -r --argjson path "$path" '
+    def cmds(p): .children[] | (p + [.name]) as $q
+      | (if .runnable then { path: ($q | join(" ")), description: .description } else empty end),
+        cmds($q);
+    [cmds($path)] | sort_by(.path)
     | (map(.path | length) | max // 0) as $width
     | .[]
     | if .description == "" then .path
@@ -122,21 +134,19 @@ node=$(nargs_eval meta)
 if [[ ${1-} == __complete ]]; then
   shift
   jq -r '
-    reduce $ARGS.positional[] as $w (.; if . == null then null else .children[$w] end)
-    | select(. != null) | .children | to_entries[] | "\(.key)\t\(.value.description)"
-  ' --args "$@" <<<"$node"
+    reduce $ARGS.positional[] as $w (.; if . == null then null else first(.children[] | select(.name == $w)) // null end)
+    | select(. != null) | .children[] | "\(.name)\t\(.description)"
+  ' --args -- "$@" <<<"$node"
   exit 0
 fi
 
-# Longest prefix of argv that names a command or namespace.
-attr=drvs
-prefix=""
+# Longest prefix of argv that names a command or namespace, as a JSON list.
+path='[]'
 while (($#)); do
-  child=$(jq -c --arg w "$1" '.children[$w] // empty' <<<"$node")
+  child=$(jq -c --arg w "$1" 'first(.children[] | select(.name == $w)) // empty' <<<"$node")
   [[ -n $child ]] || break
   node=$child
-  attr+=".$(jq -n --arg w "$1" '$w')"
-  prefix+="${prefix:+ }$1"
+  path=$(jq -c --arg w "$1" '. + [$w]' <<<"$path")
   shift
 done
 
@@ -146,10 +156,11 @@ if [[ $(jq -r '.runnable' <<<"$node") != true ]]; then
     exit 0
   fi
 
-  echo "$NARGS_NAME: unknown command: ${prefix:+$prefix }$1" >&2
+  # jq prints it whole: $(...) would strip a word's trailing newlines.
+  jq -r --arg name "$NARGS_NAME" --arg w "$1" '"\($name): unknown command: \(. + [$w] | join(" "))"' <<<"$path" >&2
   list_commands >&2
   exit "$EXIT_USAGE"
 fi
 
-out=$(nargs_build "$attr")
+out=$(nargs_build "$path")
 exec "$out" "$@"

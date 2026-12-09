@@ -1,13 +1,15 @@
 # Evaluated by the CLI at runtime. All args are strings.
-{ root, file, inputs ? "auto", nixpkgs }:
+# `path`: JSON list of keys to the command `drv` builds.
+{ root, file, inputs ? "auto", nixpkgs, path ? "[]" }:
 let
   useFlake = inputs == "flake" || (inputs == "auto" && builtins.pathExists (root + "/flake.nix"));
   flake = if useFlake then import ./flake.nix { inherit root; } else { inputs = { }; };
 
+  # A `flake = false` nixpkgs input has no legacyPackages.
   basePkgs =
-    if flake.inputs ? nixpkgs
+    if flake.inputs ? nixpkgs.legacyPackages
     then flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem}
-    else import nixpkgs { };
+    else import (flake.inputs.nixpkgs or nixpkgs) { };
 
   nargs = import ./tree.nix { pkgs = basePkgs; };
 
@@ -42,5 +44,5 @@ let
 in
 {
   meta = nargs.meta tree;
-  drvs = nargs.drvs tree;
+  drv = (builtins.foldl' (node: key: node.${key}) (nargs.drvs tree) (builtins.fromJSON path))._drv;
 }

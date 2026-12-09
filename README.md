@@ -88,7 +88,6 @@ Supplied only when declared without a default.
 
 - `command`: `command name opts text`. `opts`: `description` (shown by `dev`), `args` (given to wrappers). Other keys are an error.
 - `namespace`, `callCommands`: see above.
-- `wrapper`: identity; lets tix check a `_wrapper`.
 - `inputs`: flake inputs, read from the project's `flake.lock` at runtime. Without a flake: `{}`.
 - `self`: the project flake's outputs. Only for flake projects. The project is not copied unless you interpolate `${self}`.
 - `pkgs`: `inputs.nixpkgs` if present, otherwise the nixpkgs `dev` was built with.
@@ -154,7 +153,9 @@ dev __completions zsh > ~/.zfunc/_dev   # a directory on your fpath
 | `iets`      | flake: bundled; else `null` | iets package to bake in                          |
 | `evaluator` | `"iets"` if `iets` set, else `"nix"` | env `NARGS_EVALUATOR` overrides        |
 
-Project root: `NARGS_ROOT`, else git toplevel, else nearest parent containing `file`.
+Project root: `NARGS_ROOT`, else git toplevel if it contains `file`, else nearest parent containing `file`.
+
+Reserved keys, never commands: `_nargs`, `_nargsNamespace`, `_wrapper`, `_drv`. Top-level `__complete` and `__completions` are taken by the CLI.
 
 [iets](https://github.com/numtide/iets) caches evaluation: a warm `dev greet` takes ~60 ms vs ~650 ms with nix.
 The flake bundles it. Add `https://cache.numtide.com` as a substituter or iets builds from source;
@@ -167,4 +168,6 @@ nix flake check         # tree/wrapper tests, sandboxed
 nix flake check ./dev   # `tix check` (dev flake; tix stays out of consumers' locks)
 nix develop ./dev       # shell with tix
 tests/cli.sh      # CLI end to end; also runs with iets if on PATH
+nix develop ./dev -c cargo test --manifest-path tests/pbt/Cargo.toml
+                  # property tests (hegel): random trees vs a model; HEGEL_TEST_CASES=N
 ```

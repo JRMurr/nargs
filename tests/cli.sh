@@ -16,6 +16,13 @@ check() {
   [[ "$got" == "$want" ]] || fail "$*"$'\n'"want: $want"$'\n'"got:  $got"$'\n'"stderr: $(cat "$work/stderr")"
 }
 
+# Fails unless the command exits non-zero with stderr matching a regex.
+check_err() {
+  local want=$1; shift
+  if "$@" >/dev/null 2>"$work/stderr"; then fail "$* succeeded, want failure"; fi
+  grep -qE "$want" "$work/stderr" || fail "$* stderr lacks /$want/: $(cat "$work/stderr")"
+}
+
 check_exit() {
   local want=$1; shift
   local code=0
@@ -31,6 +38,8 @@ grep -q '^NARGS_DEFAULT_EVALUATOR=iets$' "$dev" || fail "default evaluator is no
 share=$(dirname "$dev")/../share
 fish=$(nix-build --no-out-link '<nixpkgs>' -A fish)/bin/fish
 zsh=$(nix-build --no-out-link '<nixpkgs>' -A zsh)/bin/zsh
+# Real nix, not a wrapper on PATH, to test with experimental features off.
+realnix=$(nix-build --no-out-link '<nixpkgs>' -A nix)/bin
 
 # Completion candidates via each shell's script, for the words typed so far.
 # The scripts find `dev` on PATH.
@@ -86,11 +95,19 @@ check $'greet\tsay hello' complete_fish gr
 check $'echo\tprint args' complete_fish misc ""
 check $'echo:print args' complete_zsh misc ""
 check $'broken\ngreet:say hello\nmisc\nnixpkgs\ntools' complete_zsh ""
+# Leaf args fall back to files.
+check "commands.nix" complete_fish misc echo commands.
 "$dev" __completions bash | cmp -s - "$share/bash-completion/completions/dev" || fail "__completions bash differs from shipped file"
 
 mkdir -p sub && cd sub
 check "hello world" "$dev" greet
 cd "$plain"
+
+check "hello world" env NARGS_ROOT=. "$dev" greet
+
+if [[ $NARGS_EVALUATOR == nix ]]; then
+  check "hello world" env PATH="$realnix:$PATH" NIX_CONFIG="experimental-features =" "$dev" greet
+fi
 
 # Edits apply without rebuilding dev.
 sed -i 's/echo "hello/echo "howdy/' commands.nix
@@ -102,9 +119,17 @@ cp -r "$repo/examples/plain" "$nogit"
 mkdir -p "$nogit/sub"
 (cd "$nogit/sub" && check "hello world" "$dev" greet)
 
+# Project in a subdir of a repo without a root commands file.
+mono="$work/mono"
+mkdir -p "$mono"
+git -C "$mono" init -q
+cp -r "$repo/examples/plain" "$mono/svc"
+(cd "$mono/svc" && check "hello world" "$dev" greet)
+
 # Flake project.
 flake=$(project flake)
 cd "$flake"
+check_err "nix flake lock" "$dev" overlay
 nix flake lock --override-input nixpkgs "path:$nixpkgs" 2>/dev/null
 git add -A
 locked=$(nix eval --raw --impure --expr "(builtins.getFlake \"$flake\").inputs.nixpkgs.outPath")
@@ -119,7 +144,33 @@ echo secret >unreadable && git add unreadable && chmod 000 unreadable
 check "overlaid" "$dev" overlay
 chmod 644 unreadable
 
-rm -rf "${work:?}"/{plain,nogit,flake}
+# A non-flake nixpkgs input; a relative input of a sub-flake locked with `dir`.
+inputs="$work/inputs"
+mkdir -p "$inputs" "$work/outer/sub/x"
+echo '{ outputs = _: { msg = "from x"; }; }' >"$work/outer/sub/x/flake.nix"
+echo '{ inputs.x.url = "path:./x"; outputs = { x, ... }: { inherit (x) msg; }; }' >"$work/outer/sub/flake.nix"
+cat >"$inputs/flake.nix" <<EOF
+{
+  inputs.nixpkgs = { url = "path:$nixpkgs"; flake = false; };
+  inputs.sub.url = "path:$work/outer?dir=sub";
+  outputs = _: { };
+}
+EOF
+cat >"$inputs/commands.nix" <<'EOF'
+{ pkgs, inputs, command, ... }: {
+  pkgs-path = command "pkgs-path" { } "echo ${toString pkgs.path}";
+  msg = command "msg" { } "echo ${inputs.sub.msg}";
+}
+EOF
+cd "$inputs"
+git init -q && git add -A
+nix flake lock 2>/dev/null
+git add -A
+locked=$(nix eval --raw --impure --expr "(builtins.getFlake \"$inputs\").inputs.nixpkgs.outPath")
+check "$locked" "$dev" pkgs-path
+check "from x" "$dev" msg
+
+rm -rf "${work:?}"/{plain,nogit,mono,flake,inputs,outer}
 }
 
 echo "evaluator: nix"

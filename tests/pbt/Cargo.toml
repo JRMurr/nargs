@@ -1,0 +1,9 @@
+# Property tests for the `dev` CLI. Run: nix develop ./dev -c cargo test --manifest-path tests/pbt/Cargo.toml
+[package]
+name = "nargs-pbt"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+hegeltest = "0.32.5"

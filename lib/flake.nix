@@ -9,7 +9,10 @@ let
   # A path, so interpolating `self` or a relative input copies it like a flake source.
   rootDir = /. + root;
 
-  lock = fromJSON (readFile (rootDir + "/flake.lock"));
+  lockFile = rootDir + "/flake.lock";
+  lock =
+    if builtins.pathExists lockFile then fromJSON (readFile lockFile)
+    else throw "nargs: ${root}/flake.lock missing; run `nix flake lock`";
   rootKey = lock.root;
 
   # Node key for an input: a key, or a `follows` path of input names from the root.
@@ -20,7 +23,7 @@ let
 
   isRelative = p: substring 0 1 p != "/";
 
-  # Source dir of a node; relative path inputs are resolved against their parent's dir.
+  # Source dir of a node; relative path inputs are resolved against their parent's flake dir.
   srcDir = key:
     let
       node = lock.nodes.${key};
@@ -28,7 +31,7 @@ let
     in
     if key == rootKey then rootDir
     else if locked.type == "path" && isRelative locked.path
-    then srcDir (follow rootKey node.parent) + "/${locked.path}"
+    then flakeDir (follow rootKey node.parent) + "/${locked.path}"
     else (builtins.fetchTree (removeAttrs locked [ "dir" ])).outPath;
 
   flakeDir = key:

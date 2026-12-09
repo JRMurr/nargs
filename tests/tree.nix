@@ -73,23 +73,34 @@ let
     };
   };
 
+  # Children named like derivation attrs must not clobber the parent's derivation.
+  shadow = {
+    db = command "db" { } ''echo db'' // {
+      type = command "type" { } ''echo type'';
+      outPath = command "outPath" { } ''echo outPath'';
+    };
+  };
+
   expectedMeta = {
     runnable = false;
     description = "";
-    children = {
-      hello = { runnable = true; description = "say hello"; children = { }; };
-      db = {
+    # A list, in attr order: as an attrset, keys like `outPath` would break toJSON.
+    children = [
+      { name = "broken"; runnable = true; description = ""; children = [ ]; }
+      {
+        name = "db";
         runnable = true;
         description = "";
-        children.migrate = { runnable = true; description = ""; children = { }; };
-      };
-      broken = { runnable = true; description = ""; children = { }; };
-      tools = {
+        children = [{ name = "migrate"; runnable = true; description = ""; children = [ ]; }];
+      }
+      { name = "hello"; runnable = true; description = "say hello"; children = [ ]; }
+      {
+        name = "tools";
         runnable = false;
         description = "";
-        children.lint = { runnable = true; description = ""; children = { }; };
-      };
-    };
+        children = [{ name = "lint"; runnable = true; description = ""; children = [ ]; }];
+      }
+    ];
   };
 
   evalTests = lib.runTests {
@@ -98,11 +109,25 @@ let
       expected = expectedMeta;
     };
 
+    # Keys that toJSON treats specially survive the trip to the CLI.
+    testMetaJson = {
+      expr = map (c: c.name) (builtins.fromJSON (builtins.toJSON (nargs.meta {
+        outPath = command "a" { } "true";
+        __toString = command "b" { } "true";
+      }))).children;
+      expected = [ "__toString" "outPath" ];
+    };
+
     # A misspelled option fails instead of being silently ignored.
     testUnknownOpt = {
       expr = (builtins.tryEval (builtins.deepSeq
         (nargs.meta { x = command "x" { descrption = "typo"; } "true"; }) null)).success;
       expected = false;
+    };
+
+    testShadowIsDrv = {
+      expr = lib.isDerivation shadowDrvs.db._drv;
+      expected = true;
     };
 
     # Wrapper values belong under `args`.
@@ -116,6 +141,7 @@ let
   drvs = nargs.drvs tree;
   plainDrvs = nargs.drvs plain;
   layeredDrvs = nargs.drvs layered;
+  shadowDrvs = nargs.drvs shadow;
 in
 assert lib.assertMsg (evalTests == [ ]) "eval tests failed: ${builtins.toJSON evalTests}";
 pkgs.runCommand "nargs-tree-tests" { } ''
@@ -128,18 +154,22 @@ pkgs.runCommand "nargs-tree-tests" { } ''
     fi
   }
 
-  check $'wrap hello sandbox=false\nhello a b' ${drvs.hello} a b
-  check $'wrap db sandbox=true\ndb' ${drvs.db}
-  check $'wrap migrate sandbox=false\nmigrate 2: x y' ${drvs.db.migrate} "x y" z
-  check 'hi there' ${plainDrvs.hi} there
-  check $'wrap lint sandbox=false\nlint' ${drvs.tools.lint}
+  check $'wrap hello sandbox=false\nhello a b' ${drvs.hello._drv} a b
+  check $'wrap db sandbox=true\ndb' ${drvs.db._drv}
+  check $'wrap migrate sandbox=false\nmigrate 2: x y' ${drvs.db.migrate._drv} "x y" z
+  check 'hi there' ${plainDrvs.hi._drv} there
+  check $'wrap lint sandbox=false\nlint' ${drvs.tools.lint._drv}
 
-  check $'root tag=-\ntop a' ${layeredDrvs.top} a
-  check $'root tag=t\nns cmd tag=t\ncmd a b' ${layeredDrvs.extend.cmd} a b
-  check $'override\ncmd' ${layeredDrvs.override.cmd}
-  check $'override\ndeeper\ncmd' ${layeredDrvs.override.deeper.cmd}
-  check $'root tag=-\ncmd-level\nwrapped' ${layeredDrvs.wrapped}
-  check $'root tag=-\ncmd-level\nchild' ${layeredDrvs.wrapped.child}
+  check $'root tag=-\ntop a' ${layeredDrvs.top._drv} a
+  check $'root tag=t\nns cmd tag=t\ncmd a b' ${layeredDrvs.extend.cmd._drv} a b
+  check $'override\ncmd' ${layeredDrvs.override.cmd._drv}
+  check $'override\ndeeper\ncmd' ${layeredDrvs.override.deeper.cmd._drv}
+  check $'root tag=-\ncmd-level\nwrapped' ${layeredDrvs.wrapped._drv}
+  check $'root tag=-\ncmd-level\nchild' ${layeredDrvs.wrapped.child._drv}
+
+  check 'db' ${shadowDrvs.db._drv}
+  check 'type' ${shadowDrvs.db.type._drv}
+  check 'outPath' ${shadowDrvs.db.outPath._drv}
 
   touch $out
 ''

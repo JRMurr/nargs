@@ -10,7 +10,7 @@
 let
   inherit (pkgs) lib;
 
-  reserved = [ "_nargs" "_nargsNamespace" "_wrapper" ];
+  reserved = [ "_nargs" "_nargsNamespace" "_wrapper" "_drv" ];
 
   knownOpts = [ "description" "args" ];
 
@@ -60,7 +60,7 @@ let
       scope = scopeFor outer node;
       kids = lib.mapAttrs (_: drvsWith scope) (children node);
     in
-    if isCommand node then toDrv scope node // kids else kids;
+    if isCommand node then kids // { _drv = toDrv scope node; } else kids;
 in
 {
   inherit isCommand;
@@ -71,12 +71,15 @@ in
   namespace = attrs: attrs // { _nargsNamespace = true; };
 
   # Listing forces each command's `opts` (and its description), never its text.
+  # Children are a list in attr order: as an attrset, a child named `outPath`
+  # or `__toString` would change how toJSON prints it.
   meta = let go = node: {
     runnable = isCommand node;
     description = if isCommand node then node._nargs.opts.description or "" else "";
-    children = lib.mapAttrs (_: go) (children node);
+    children = lib.mapAttrsToList (name: child: { inherit name; } // go child) (children node);
   }; in go;
 
-  # Lazy attrset mirroring the tree; a command's derivation also carries its children.
+  # Lazy attrset mirroring the tree; a command's derivation is under `_drv`,
+  # apart from its children so none can shadow a derivation attr.
   drvs = drvsWith rootScope;
 }

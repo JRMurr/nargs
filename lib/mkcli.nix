@@ -11,6 +11,11 @@ pkgs:
   evaluator ? if iets != null then "iets" else "nix",
 }:
 let
+  inputsModes = [ "auto" "flake" "none" ];
+in
+assert pkgs.lib.assertMsg (builtins.elem inputs inputsModes)
+  "nargs: mkCli: inputs = ${builtins.toJSON inputs}; expected one of ${builtins.toJSON inputsModes}";
+let
   esc = pkgs.lib.escapeShellArg;
 
   # Same store path as pkgs.path (a "source" NAR) instead of a renamed copy, with context kept.
