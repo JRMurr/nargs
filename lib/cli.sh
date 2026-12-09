@@ -114,7 +114,10 @@ entry=(
 
 # Prints the runnable commands under a meta node as paths from the root
 # (the node is at $path), with descriptions aligned after the widest path.
+# Commands with an opts error are listed, their errors printed to stderr.
 list_commands() {
+  jq -r '.. | objects | select(.error? | type == "string") | .error' <<<"$node" >&2
+
   jq -r --argjson path "$path" '
     def cmds(p): .children[] | (p + [.name]) as $q
       | (if .runnable then { path: ($q | join(" ")), description: .description } else empty end),
@@ -161,6 +164,9 @@ if [[ $(jq -r '.runnable' <<<"$node") != true ]]; then
   list_commands >&2
   exit "$EXIT_USAGE"
 fi
+
+error=$(jq -r '.error // empty' <<<"$node")
+[[ -z $error ]] || die "$error"
 
 out=$(nargs_build "$path")
 exec "$out" "$@"

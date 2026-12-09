@@ -73,6 +73,11 @@ let
     };
   };
 
+  badOpts = {
+    ok = command "ok" { } "true";
+    typo = command "typo" { descrption = "x"; } "true";
+  };
+
   # Children named like derivation attrs must not clobber the parent's derivation.
   shadow = {
     db = command "db" { } ''echo db'' // {
@@ -84,21 +89,24 @@ let
   expectedMeta = {
     runnable = false;
     description = "";
+    error = null;
     # A list, in attr order: as an attrset, keys like `outPath` would break toJSON.
     children = [
-      { name = "broken"; runnable = true; description = ""; children = [ ]; }
+      { name = "broken"; runnable = true; description = ""; error = null; children = [ ]; }
       {
         name = "db";
         runnable = true;
         description = "";
-        children = [{ name = "migrate"; runnable = true; description = ""; children = [ ]; }];
+        error = null;
+        children = [{ name = "migrate"; runnable = true; description = ""; error = null; children = [ ]; }];
       }
-      { name = "hello"; runnable = true; description = "say hello"; children = [ ]; }
+      { name = "hello"; runnable = true; description = "say hello"; error = null; children = [ ]; }
       {
         name = "tools";
         runnable = false;
         description = "";
-        children = [{ name = "lint"; runnable = true; description = ""; children = [ ]; }];
+        error = null;
+        children = [{ name = "lint"; runnable = true; description = ""; error = null; children = [ ]; }];
       }
     ];
   };
@@ -118,11 +126,30 @@ let
       expected = [ "__toString" "outPath" ];
     };
 
-    # A misspelled option fails instead of being silently ignored.
+    # A misspelled option is reported on its command only; siblings still list and build.
     testUnknownOpt = {
-      expr = (builtins.tryEval (builtins.deepSeq
-        (nargs.meta { x = command "x" { descrption = "typo"; } "true"; }) null)).success;
+      expr = map (c: { inherit (c) name; hasError = c.error != null; })
+        (nargs.meta badOpts).children;
+      expected = [ { name = "ok"; hasError = false; } { name = "typo"; hasError = true; } ];
+    };
+
+    testUnknownOptBuildFails = {
+      expr = (builtins.tryEval (nargs.drvs badOpts).typo._drv.drvPath).success;
       expected = false;
+    };
+
+    testSiblingOfUnknownOptBuilds = {
+      expr = lib.isDerivation (nargs.drvs badOpts).ok._drv;
+      expected = true;
+    };
+
+    # A throwing helper attr is skipped, not fatal.
+    testThrowingAttr = {
+      expr = map (c: c.name) (nargs.meta {
+        helper = throw "not a node";
+        ok = command "ok" { } "true" // { inner = throw "not a node"; };
+      }).children;
+      expected = [ "ok" ];
     };
 
     testShadowIsDrv = {
@@ -132,9 +159,9 @@ let
 
     # Wrapper values belong under `args`.
     testFlatArgsRejected = {
-      expr = (builtins.tryEval (builtins.deepSeq
-        (nargs.meta { x = command "x" { sandbox = true; } "true"; }) null)).success;
-      expected = false;
+      expr = builtins.isString (builtins.head
+        (nargs.meta { x = command "x" { sandbox = true; } "true"; }).children).error;
+      expected = true;
     };
   };
 

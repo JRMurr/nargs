@@ -170,7 +170,25 @@ locked=$(nix eval --raw --impure --expr "(builtins.getFlake \"$inputs\").inputs.
 check "$locked" "$dev" pkgs-path
 check "from x" "$dev" msg
 
-rm -rf "${work:?}"/{plain,nogit,mono,flake,inputs,outer}
+# One bad command or helper attr does not break the rest.
+bad="$work/bad"
+mkdir -p "$bad"
+cat >"$bad/commands.nix" <<'EOF'
+{ command, ... }: {
+  ok = command "ok" { } "echo ok";
+  typo = command "typo" { descrption = "x"; } "echo typo";
+  helper = throw "helper evaluated";
+}
+EOF
+cd "$bad"
+check "ok" "$dev" ok
+check_err "typo.*unknown option" "$dev" typo
+# Listing still succeeds; the bad command is reported on stderr.
+check $'ok\ntypo' "$dev"
+grep -q "typo.*unknown option" "$work/stderr" || fail "listing stderr lacks typo error: $(cat "$work/stderr")"
+check $'ok\t\ntypo\t' "$dev" __complete
+
+rm -rf "${work:?}"/{plain,nogit,mono,flake,inputs,outer,bad}
 }
 
 echo "evaluator: nix"

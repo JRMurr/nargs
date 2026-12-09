@@ -14,12 +14,14 @@ let
 
   knownOpts = [ "description" "args" ];
 
-  # Throws on keys nargs doesn't know, e.g. a typo or a wrapper value outside `args`.
-  checkOpts = name: opts:
+  # Error message for keys nargs doesn't know (e.g. a typo or a wrapper value
+  # outside `args`), or null. Data, not a throw: one bad command must not break
+  # listing or running the others.
+  optsError = name: opts:
     let unknown = builtins.filter (k: !(builtins.elem k knownOpts)) (builtins.attrNames opts);
     in
-    if unknown == [ ] then opts
-    else throw "nargs: command '${name}': unknown option(s) ${builtins.toJSON unknown}; known: ${builtins.toJSON knownOpts}; wrapper values go under `args`";
+    if unknown == [ ] then null
+    else "nargs: command '${name}': unknown option(s) ${builtins.toJSON unknown}; known: ${builtins.toJSON knownOpts}; wrapper values go under `args`";
 
   defaultWrapper = { script, ... }: ''exec ${script} "$@"'';
 
@@ -27,7 +29,11 @@ let
   isNode = v: isCommand v || (builtins.isAttrs v && v ? _nargsNamespace);
 
   # Only forces each child to WHNF, never a node's text or derivation.
-  children = node: lib.filterAttrs (n: v: !(builtins.elem n reserved) && isNode v) node;
+  # A child that throws is skipped: it may be a helper, not a node.
+  # TODO: other eval errors (e.g. type errors) escape tryEval and still break the CLI.
+  children = node: lib.filterAttrs
+    (n: v: !(builtins.elem n reserved) && (builtins.tryEval (isNode v)).value)
+    node;
 
   # The wrapping in effect for a subtree.
   #   wrap     : { name, script, args } -> text   the composed wrapper
@@ -49,11 +55,12 @@ let
 
   toDrv = scope: node:
     let
-      inherit (node._nargs) name text;
+      inherit (node._nargs) name text error;
       args = node._nargs.opts.args or { };
       script = pkgs.writeShellScript "${name}-inner" text;
     in
-    pkgs.writeShellScript name (scope.wrap { inherit name script args; });
+    if error != null then throw error
+    else pkgs.writeShellScript name (scope.wrap { inherit name script args; });
 
   drvsWith = outer: node:
     let
@@ -65,17 +72,18 @@ in
 {
   inherit isCommand;
 
-  # `opts` is checked lazily: only when listing or building this command.
-  command = name: opts: text: { _nargs = { inherit name text; opts = checkOpts name opts; }; };
+  command = name: opts: text: { _nargs = { inherit name text opts; error = optsError name opts; }; };
 
   namespace = attrs: attrs // { _nargsNamespace = true; };
 
   # Listing forces each command's `opts` (and its description), never its text.
+  # `error` is a command's opts error or null; building it throws that error.
   # Children are a list in attr order: as an attrset, a child named `outPath`
   # or `__toString` would change how toJSON prints it.
   meta = let go = node: {
     runnable = isCommand node;
     description = if isCommand node then node._nargs.opts.description or "" else "";
+    error = if isCommand node then node._nargs.error else null;
     children = lib.mapAttrsToList (name: child: { inherit name; } // go child) (children node);
   }; in go;
 
