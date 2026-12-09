@@ -1,5 +1,5 @@
 [context.nargs]
-includes = ["examples/*/commands.nix", "examples/*/commands/**/*.nix"]
+includes = ["examples/*/commands.nix", "examples/*/commands/**/*.nix", "dev/commands.nix"]
 stubs = ["./nargs.tix"]
 
 [project]

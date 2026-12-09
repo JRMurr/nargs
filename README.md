@@ -166,12 +166,17 @@ don't make `iets` follow your nixpkgs, which also forces a source build. `NARGS_
 
 ## Tests
 
+The dev shell (`nix develop ./dev`, or direnv via `.envrc`) has tix, cargo and a `dev` CLI
+built with nargs from this checkout (`dev/commands.nix`):
+
 ```sh
-nix flake check         # tree/wrapper tests, sandboxed
-nix flake check ./dev   # `tix check` (dev flake; tix stays out of consumers' locks)
-nix develop ./dev       # shell with tix and cargo
-nix run ./dev#test      # everything: flake check, tests/cli.sh (CLI end to end) and the
-                        # property tests (hegel: random trees vs a model), in bubblewrap
-                        # against the host nix daemon. Linux. Args go to each property:
-nix run ./dev#test -- --test-cases 1000
+dev check                 # tree/mkCli tests, sandboxed (nix flake check)
+dev types                 # tix check (dev flake; tix stays out of consumers' locks)
+dev test                  # everything: flake check, tests/cli.sh (CLI end to end) and the
+                          # property tests (hegel: random trees vs a model), in bubblewrap
+                          # against the host nix daemon. Linux. Args go to each property:
+dev test --test-cases 1000
+dev test prop resolves-nix --test-cases 50   # one property via cargo
 ```
+
+Without the shell: `nix flake check`, `nix flake check ./dev`, `nix run ./dev#test -- ARGS`.

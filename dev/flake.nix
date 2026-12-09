@@ -36,7 +36,16 @@
       });
 
       devShells = forAll (pkgs: {
-        default = pkgs.mkShell { packages = [ (tixFor pkgs) pkgs.jq pkgs.cargo pkgs.rustc ]; };
+        default = pkgs.mkShell {
+          packages = [
+            (tixFor pkgs)
+            pkgs.jq
+            pkgs.cargo
+            pkgs.rustc
+            # Contributor CLI from this checkout; reload the shell after editing lib/.
+            (nargs.lib.mkCli pkgs { name = "dev"; file = "dev/commands.nix"; inputs = "none"; })
+          ];
+        };
       });
     };
 }
