@@ -3,12 +3,14 @@
 use crate::tree::{Broken, Kind, Node, Wrapper};
 
 pub const EXIT_USAGE: i32 = 2;
+/// nargs failed (eval, build, setup) before running the command.
+pub const EXIT_NARGS: i32 = 125;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// The command ran: its stdout.
     Ran(Vec<u8>),
-    /// The command's text throws: a non-zero exit.
+    /// The command's text throws: exit 125.
     Broken,
     /// The commands under a namespace, as printed by `dev`.
     Listed(String),

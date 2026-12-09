@@ -80,7 +80,7 @@ check "yo" "$dev" tools hello
 check "a b" "$dev" misc echo a b
 check "tools hello" "$dev" tools
 check_exit 2 "$dev" tools nope
-check_exit 1 "$dev" broken
+check_exit 125 "$dev" broken
 check_exit 2 "$dev" nope
 
 # Completion: children of the node the typed words reach, with descriptions.
@@ -177,16 +177,23 @@ cat >"$bad/commands.nix" <<'EOF'
 { command, ... }: {
   ok = command "ok" { } "echo ok";
   typo = command "typo" { descrption = "x"; } "echo typo";
+  num = command "num" { description = 1; } "echo num";
+  fails = command "fails" { } "exit 3";
   helper = throw "helper evaluated";
 }
 EOF
 cd "$bad"
 check "ok" "$dev" ok
 check_err "typo.*unknown option" "$dev" typo
+check_exit 125 "$dev" typo
+check_err "num.*description" "$dev" num
+# The command's own exit code passes through.
+check_exit 3 "$dev" fails
 # Listing still succeeds; the bad command is reported on stderr.
-check $'ok\ntypo' "$dev"
+check $'fails\nnum\nok\ntypo' "$dev"
 grep -q "typo.*unknown option" "$work/stderr" || fail "listing stderr lacks typo error: $(cat "$work/stderr")"
-check $'ok\t\ntypo\t' "$dev" __complete
+grep -q "num.*description" "$work/stderr" || fail "listing stderr lacks num error: $(cat "$work/stderr")"
+check $'fails\t\nnum\t\nok\t\ntypo\t' "$dev" __complete
 
 rm -rf "${work:?}"/{plain,nogit,mono,flake,inputs,outer,bad}
 }

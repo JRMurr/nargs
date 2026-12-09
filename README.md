@@ -155,6 +155,9 @@ dev __completions zsh > ~/.zfunc/_dev   # a directory on your fpath
 
 Project root: `NARGS_ROOT`, else git toplevel if it contains `file`, else nearest parent containing `file`.
 
+Exit codes: the command's own; `2` for an unknown command; `125` when nargs fails before running it
+(eval, build, invalid `opts`). A command that exits `125` itself is indistinguishable.
+
 Reserved keys, never commands: `_nargs`, `_nargsNamespace`, `_wrapper`, `_drv`. Top-level `__complete` and `__completions` are taken by the CLI.
 
 [iets](https://github.com/numtide/iets) caches evaluation: a warm `dev greet` takes ~60 ms vs ~650 ms with nix.

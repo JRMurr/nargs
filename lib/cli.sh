@@ -3,8 +3,11 @@
 evaluator=${NARGS_EVALUATOR:-$NARGS_DEFAULT_EVALUATOR}
 
 EXIT_USAGE=2
+# nargs failed (setup, eval, build) before running the command, as with env(1).
+# A command that itself exits 125 is indistinguishable.
+EXIT_NARGS=125
 
-die() { echo "$NARGS_NAME: $*" >&2; exit 1; }
+die() { echo "$NARGS_NAME: $*" >&2; exit "$EXIT_NARGS"; }
 
 # Completion script for a shell. It runs `$NARGS_NAME __complete` from PATH at
 # each TAB, so one installed copy serves every project and follows edits.
@@ -130,7 +133,7 @@ list_commands() {
   ' <<<"$node"
 }
 
-node=$(nargs_eval meta)
+node=$(nargs_eval meta) || exit "$EXIT_NARGS"
 
 # Children of the node the given words reach, as `name<TAB>description`.
 # Prints nothing if a word names no child.
@@ -168,5 +171,5 @@ fi
 error=$(jq -r '.error // empty' <<<"$node")
 [[ -z $error ]] || die "$error"
 
-out=$(nargs_build "$path")
+out=$(nargs_build "$path") || exit "$EXIT_NARGS"
 exec "$out" "$@"

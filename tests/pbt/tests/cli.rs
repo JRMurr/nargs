@@ -5,7 +5,7 @@
 
 use hegel::TestCase;
 use nargs_pbt::driver::{Evaluator, NAME, Project};
-use nargs_pbt::model::{self, EXIT_USAGE, Outcome};
+use nargs_pbt::model::{self, EXIT_NARGS, EXIT_USAGE, Outcome};
 use nargs_pbt::render;
 use nargs_pbt::tree;
 
@@ -29,7 +29,7 @@ fn resolves(tc: TestCase, evaluator: Evaluator) {
             assert_eq!(code, Some(0), "stderr: {stderr}");
             assert_eq!(String::from_utf8_lossy(&stdout), String::from_utf8_lossy(&want));
         }
-        Outcome::Broken => assert_ne!(code, Some(0), "broken command succeeded"),
+        Outcome::Broken => assert_eq!(code, Some(EXIT_NARGS), "stderr: {stderr}"),
         Outcome::Listed(want) => {
             assert_eq!(code, Some(0), "stderr: {stderr}");
             assert_eq!(String::from_utf8_lossy(&stdout), want);

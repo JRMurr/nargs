@@ -15,13 +15,16 @@ let
   knownOpts = [ "description" "args" ];
 
   # Error message for keys nargs doesn't know (e.g. a typo or a wrapper value
-  # outside `args`), or null. Data, not a throw: one bad command must not break
-  # listing or running the others.
+  # outside `args`) or a non-string description, or null. Data, not a throw:
+  # one bad command must not break listing or running the others.
   optsError = name: opts:
     let unknown = builtins.filter (k: !(builtins.elem k knownOpts)) (builtins.attrNames opts);
     in
-    if unknown == [ ] then null
-    else "nargs: command '${name}': unknown option(s) ${builtins.toJSON unknown}; known: ${builtins.toJSON knownOpts}; wrapper values go under `args`";
+    if unknown != [ ] then
+      "nargs: command '${name}': unknown option(s) ${builtins.toJSON unknown}; known: ${builtins.toJSON knownOpts}; wrapper values go under `args`"
+    else if !(builtins.isString (opts.description or "")) then
+      "nargs: command '${name}': description must be a string, got ${builtins.typeOf opts.description}"
+    else null;
 
   defaultWrapper = { script, ... }: ''exec ${script} "$@"'';
 
@@ -82,7 +85,10 @@ in
   # or `__toString` would change how toJSON prints it.
   meta = let go = node: {
     runnable = isCommand node;
-    description = if isCommand node then node._nargs.opts.description or "" else "";
+    # "" when invalid: `error` reports it.
+    description =
+      let d = if isCommand node then node._nargs.opts.description or "" else "";
+      in if builtins.isString d then d else "";
     error = if isCommand node then node._nargs.error else null;
     children = lib.mapAttrsToList (name: child: { inherit name; } // go child) (children node);
   }; in go;

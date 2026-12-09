@@ -76,6 +76,7 @@ let
   badOpts = {
     ok = command "ok" { } "true";
     typo = command "typo" { descrption = "x"; } "true";
+    num = command "num" { description = 1; } "true";
   };
 
   # Children named like derivation attrs must not clobber the parent's derivation.
@@ -130,7 +131,18 @@ let
     testUnknownOpt = {
       expr = map (c: { inherit (c) name; hasError = c.error != null; })
         (nargs.meta badOpts).children;
-      expected = [ { name = "ok"; hasError = false; } { name = "typo"; hasError = true; } ];
+      expected = [
+        { name = "num"; hasError = true; }
+        { name = "ok"; hasError = false; }
+        { name = "typo"; hasError = true; }
+      ];
+    };
+
+    # A non-string description is an error and lists as "".
+    testBadDescription = {
+      expr = let num = builtins.head (nargs.meta badOpts).children; in
+        { inherit (num) description; hasError = builtins.isString num.error; };
+      expected = { description = ""; hasError = true; };
     };
 
     testUnknownOptBuildFails = {
