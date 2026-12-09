@@ -169,8 +169,9 @@ don't make `iets` follow your nixpkgs, which also forces a source build. `NARGS_
 ```sh
 nix flake check         # tree/wrapper tests, sandboxed
 nix flake check ./dev   # `tix check` (dev flake; tix stays out of consumers' locks)
-nix develop ./dev       # shell with tix
-tests/cli.sh      # CLI end to end; also runs with iets if on PATH
-nix develop ./dev -c cargo test --manifest-path tests/pbt/Cargo.toml
-                  # property tests (hegel): random trees vs a model; HEGEL_TEST_CASES=N
+nix develop ./dev       # shell with tix and cargo
+nix run ./dev#test      # everything: flake check, tests/cli.sh (CLI end to end) and the
+                        # property tests (hegel: random trees vs a model), in bubblewrap
+                        # against the host nix daemon. Linux. Args go to each property:
+nix run ./dev#test -- --test-cases 1000
 ```

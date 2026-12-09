@@ -1,13 +1,15 @@
 # Dev-only tooling, kept out of the main flake so consumers' locks stay small.
 #   nix develop ./dev
 #   nix flake check ./dev
+#   nix run ./dev#test    every suite, against the host nix daemon (Linux)
 {
   inputs.nargs.url = "path:..";
   inputs.nixpkgs.follows = "nargs/nixpkgs";
   inputs.tix.url = "github:JRMurr/tix";
   inputs.tix.inputs.nixpkgs.follows = "nixpkgs";
+  inputs.crane.url = "github:ipetkov/crane";
 
-  outputs = { nargs, nixpkgs, tix, ... }:
+  outputs = { nargs, nixpkgs, tix, crane, ... }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
@@ -20,6 +22,17 @@
           tix check
           touch $out
         '';
+      });
+
+      apps = nixpkgs.lib.genAttrs (builtins.filter (nixpkgs.lib.hasSuffix "-linux") systems) (system: {
+        test = {
+          type = "app";
+          program = nixpkgs.lib.getExe (import ./test.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            inherit nixpkgs nargs;
+            craneLib = crane.mkLib nixpkgs.legacyPackages.${system};
+          });
+        };
       });
 
       devShells = forAll (pkgs: {
