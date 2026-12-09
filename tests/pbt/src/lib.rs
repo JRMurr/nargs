@@ -3,5 +3,6 @@
 
 pub mod driver;
 pub mod model;
+pub mod props;
 pub mod render;
 pub mod tree;

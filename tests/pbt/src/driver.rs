@@ -68,7 +68,8 @@ impl Project {
     pub fn new(root: &Node) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/projects").join(format!("project-{}-{n}", std::process::id()));
+        // Not under CARGO_MANIFEST_DIR: a nix-built binary's is its build dir.
+        let dir = std::env::temp_dir().join("nargs-pbt").join(format!("project-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(FILE), render::commands_nix(root)).unwrap();
         Project { dir }
