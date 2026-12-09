@@ -201,8 +201,32 @@ rm -rf "${work:?}"/{plain,nogit,mono,flake,inputs,outer,bad}
 echo "evaluator: nix"
 run_suite nix
 
+# PATH with each dir holding an `iets` replaced by a copy of symlinks without it,
+# keeping the dir's other tools (e.g. a system bin with nix and git).
+path_without_iets() {
+  local dir file shadow i=0
+  local -a dirs kept=()
+  IFS=: read -ra dirs <<<"$PATH"
+  for dir in "${dirs[@]}"; do
+    if [[ ! -e $dir/iets ]]; then
+      kept+=("$dir")
+      continue
+    fi
+
+    shadow="$work/path-$((i++))"
+    mkdir -p "$shadow"
+    for file in "$dir"/*; do
+      [[ ${file##*/} == iets ]] || ln -s "$file" "$shadow/"
+    done
+    kept+=("$shadow")
+  done
+  (IFS=:; echo "${kept[*]}")
+}
+
 # iets comes from the flake, not PATH.
-! command -v iets >/dev/null || fail "iets on PATH; test would not prove it is baked in"
+PATH=$(path_without_iets)
+hash -r
+! command -v iets >/dev/null || fail "iets still on PATH; test would not prove it is baked in"
 echo "evaluator: iets"
 run_suite iets
 
