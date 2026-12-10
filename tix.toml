@@ -3,4 +3,4 @@ includes = ["examples/*/commands.nix", "examples/*/commands/**/*.nix", "dev/comm
 stubs = ["./nargs.tix"]
 
 [project]
-includes = ["lib/*.nix", "tests/*.nix", "examples/**/*.nix", "default.nix", "flake.nix"]
+includes = ["lib/*.nix", "tests/*.nix", "examples/**/*.nix", "crates/*/default.nix", "default.nix", "flake.nix"]

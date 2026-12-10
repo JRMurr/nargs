@@ -28,17 +28,23 @@ let
     strictDeps = true;
   };
 
+  # Dependencies build once; editing the CLI rebuilds only its crate.
+  cargoArtifacts = craneLib.buildDepsOnly common;
+
   # Lints cover the property tests too.
   workspace = common // { cargoExtraArgs = "--workspace"; };
 in
 {
   inherit toolchain craneLib;
 
-  # Dependencies build once (cargoArtifacts); editing the CLI rebuilds only its crate.
+  # Tests run in `tests`, so a failing one doesn't break the dev shell's CLI.
   package = craneLib.buildPackage (common // {
-    cargoArtifacts = craneLib.buildDepsOnly common;
+    inherit cargoArtifacts;
+    doCheck = false;
     meta.mainProgram = "nargs";
   });
+
+  tests = craneLib.cargoTest (common // { inherit cargoArtifacts; });
 
   clippy = craneLib.cargoClippy (workspace // {
     cargoArtifacts = craneLib.buildDepsOnly workspace;

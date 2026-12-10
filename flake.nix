@@ -26,8 +26,9 @@
       });
 
       checks = forAll (pkgs: {
-        # The CLI binary with its unit tests, and workspace lints.
+        # The CLI binary, its unit tests, and workspace lints.
         cli = (cliFor pkgs).package;
+        cli-tests = (cliFor pkgs).tests;
         inherit (cliFor pkgs) clippy fmt;
         tree = import ./tests/tree.nix { inherit pkgs; };
         mkcli = import ./tests/mkcli.nix { inherit pkgs; inherit (self.lib) mkCli; };
