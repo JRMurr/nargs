@@ -121,6 +121,20 @@ A nested wrapper replaces the outer one; call `parent text` to run inside it ins
 }
 ```
 
+Wrappers see the command's flags:
+
+```nix
+deploy = command "deploy" { flags.env.default = "staging"; } ({ flags, ... }: ''...'') // {
+  _wrapper = { script, flags, ... }: ''
+    if [ ${flags.env} = prod ]; then
+      read -rp "deploy to prod? [y/N] " ok
+      [ "$ok" = y ] || exit 1
+    fi
+    exec ${script} "$@"
+  '';
+};
+```
+
 ## Arguments to commands.nix
 
 Supplied only when declared without a default.

@@ -15,7 +15,13 @@
   } ({ flags, ... }: ''
     if ${flags.dry-run}; then echo -n "would deploy"; else echo -n "deploying"; fi
     echo " $* to ''${${flags.env.var}}"
-  '');
+  '') // {
+    # Wrappers get the flags too; "$@" is only the positionals.
+    _wrapper = { script, flags, ... }: ''
+      echo "target:" ${flags.env} >&2
+      exec ${script} "$@"
+    '';
+  };
 
   # Never evaluated unless run: only the requested command is built.
   broken = command "broken" { } (throw "broken command evaluated");

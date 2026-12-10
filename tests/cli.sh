@@ -100,6 +100,8 @@ check "deploying web api to staging" "$dev" deploy web api
 check "would deploy web to prod" "$dev" deploy web -ne prod
 check "deploying --help to prod" "$dev" deploy --env=prod -- --help
 check_exit 2 "$dev" deploy --nope
+# Its wrapper sees the flags.
+check "target: prod" bash -c '"$1" deploy web -e prod 2>&1 >/dev/null' _ "$dev"
 
 # Help: anywhere before `--`, never builds (broken still helps).
 check_has "deploy a service" "Usage: dev deploy [OPTIONS] [ARGS]..." "target environment [default: staging]" "-n, --dry-run" -- "$dev" deploy web --help
