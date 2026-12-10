@@ -144,24 +144,24 @@ let
   expectedMeta = {
     runnable = false;
     description = "test tree";
-    error = null;
+    error = null; flags = [ ];
     # A list, in attr order: as an attrset, keys like `outPath` would break toJSON.
     children = [
-      { name = "broken"; runnable = true; description = ""; error = null; children = [ ]; }
+      { name = "broken"; runnable = true; description = ""; error = null; flags = [ ]; children = [ ]; }
       {
         name = "db";
         runnable = true;
         description = "";
-        error = null;
-        children = [{ name = "migrate"; runnable = true; description = ""; error = null; children = [ ]; }];
+        error = null; flags = [ ];
+        children = [{ name = "migrate"; runnable = true; description = ""; error = null; flags = [ ]; children = [ ]; }];
       }
-      { name = "hello"; runnable = true; description = "say hello"; error = null; children = [ ]; }
+      { name = "hello"; runnable = true; description = "say hello"; error = null; flags = [ ]; children = [ ]; }
       {
         name = "tools";
         runnable = false;
         description = "lint tools";
-        error = null;
-        children = [{ name = "lint"; runnable = true; description = ""; error = null; children = [ ]; }];
+        error = null; flags = [ ];
+        children = [{ name = "lint"; runnable = true; description = ""; error = null; flags = [ ]; children = [ ]; }];
       }
     ];
   };
@@ -170,6 +170,15 @@ let
     testMeta = {
       expr = nargs.meta tree;
       expected = expectedMeta;
+    };
+
+    # Flag specs reach meta for --help; none when they're invalid.
+    testMetaFlags = {
+      expr = map (c: map (f: { inherit (f) long short description; }) c.flags) (nargs.meta {
+        bad = builtins.head flagErrors;
+        good = command "good" { flags.env = { short = "e"; description = "where"; }; } ({ flags, ... }: "");
+      }).children;
+      expected = [ [ ] [ { long = "env"; short = "e"; description = "where"; } ] ];
     };
 
     # Keys that toJSON treats specially survive the trip to the CLI.

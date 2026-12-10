@@ -30,6 +30,18 @@ check_exit() {
   [[ $code == "$want" ]] || fail "$* exited $code, want $want"
 }
 
+# Fails unless the command succeeds with stdout containing each given line.
+check_has() {
+  local -a want=()
+  while [[ $1 != -- ]]; do want+=("$1"); shift; done
+  shift
+  local got line
+  got=$("$@" 2>"$work/stderr") || fail "$* exited $?: $(cat "$work/stderr")"
+  for line in "${want[@]}"; do
+    grep -qF -- "$line" <<<"$got" || fail "$* lacks: $line"$'\n'"got: $got"
+  done
+}
+
 # Built through the flake, which bakes in iets.
 dev=$(nix build --no-link --print-out-paths --impure --expr "
   (builtins.getFlake \"$repo\").lib.mkCli (import <nixpkgs> { }) { name = \"dev\"; file = \"commands.nix\"; }
@@ -88,6 +100,16 @@ check "deploying web api to staging" "$dev" deploy web api
 check "would deploy web to prod" "$dev" deploy web -ne prod
 check "deploying --help to prod" "$dev" deploy --env=prod -- --help
 check_exit 2 "$dev" deploy --nope
+
+# Help: anywhere before `--`, never builds (broken still helps).
+check_has "deploy a service" "Usage: dev deploy [OPTIONS] [ARGS]..." "target environment [default: staging]" "-n, --dry-run" -- "$dev" deploy web --help
+check_has "Usage: dev greet [ARGS]..." "Commands:" "greet loud" -- "$dev" greet -h
+check_has "Usage: dev broken" -- "$dev" broken --help
+check $'odds and ends\n\nmisc echo  print args' "$dev" misc --help
+check "$("$dev")" "$dev" --help
+# No flags: argv untouched, `--` included.
+check "-- --help" "$dev" misc echo -- --help
+check_has "print args" -- "$dev" misc echo a -h
 check_err "unexpected argument '--nope'" "$dev" deploy --nope
 
 # Completion: children of the node the typed words reach, with descriptions.

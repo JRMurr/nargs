@@ -122,6 +122,11 @@ in
       let d = if isCommand node then node._nargs.opts.description or "" else node._description or "";
       in if builtins.isString d then d else "";
     error = if isCommand node then node._nargs.error else namespaceError name node;
+    # For --help; [] when invalid.
+    flags =
+      if isCommand node && node._nargs.error == null
+      then (flags.spec name (node._nargs.opts.flags or { })).flags
+      else [ ];
     children = lib.mapAttrsToList (name: child: { inherit name; } // go name child) (children node);
   }; in go null;
 

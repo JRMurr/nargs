@@ -93,7 +93,7 @@ rec {
     flags = lib.mapAttrsToList (long: s:
       let type = typeOf s;
       in
-      { inherit long type; short = s.short or null; var = varOf long; }
+      { inherit long type; short = s.short or null; description = s.description or ""; var = varOf long; }
       // lib.optionalAttrs (type == "string") { default = s.default or null; }
       // lib.optionalAttrs (type == "list") { default = s.default or [ ]; transport = transportOf long; })
       flags;

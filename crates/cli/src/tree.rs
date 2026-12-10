@@ -5,6 +5,8 @@ use std::os::unix::ffi::OsStrExt;
 
 use serde::Deserialize;
 
+use crate::flags::Flag;
+
 /// A node of `meta`: the root, a namespace or a command.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Node {
@@ -15,6 +17,9 @@ pub struct Node {
     pub description: String,
     /// A command's opts error: building it fails with this.
     pub error: Option<String>,
+    /// A command's flags; empty if it has an error.
+    #[serde(default)]
+    pub flags: Vec<Flag>,
     pub children: Vec<Node>,
 }
 
@@ -137,6 +142,7 @@ mod tests {
             runnable: true,
             description: description.into(),
             error: None,
+            flags: vec![],
             children,
         }
     }
@@ -147,6 +153,7 @@ mod tests {
             runnable: false,
             description: String::new(),
             error: None,
+            flags: vec![],
             children,
         }
     }

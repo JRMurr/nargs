@@ -12,7 +12,7 @@ pub enum Outcome {
     Ran(Vec<u8>),
     /// The command's text throws: exit 125.
     Broken,
-    /// The commands under a namespace, as printed by `dev`.
+    /// The commands under a namespace, as printed by `dev`; or help.
     Listed(String),
     /// A word named no child: exit 2, this message and listing on stderr.
     Unknown(String),
@@ -36,7 +36,19 @@ pub fn resolve(name: &str, root: &Node, argv: &[String]) -> Outcome {
     let node = nodes[consumed];
     let prefix = &argv[..consumed];
 
-    if let Kind::Command { broken, arg, .. } = &node.kind {
+    if let Kind::Command {
+        description,
+        broken,
+        arg,
+        ..
+    } = &node.kind
+    {
+        // Help needs no build: broken or not.
+        let rest = &argv[consumed..];
+        if rest.iter().take_while(|w| *w != "--").any(|w| is_help(w)) {
+            return Outcome::Listed(command_help(name, description, node, prefix));
+        }
+
         let chain = chain(&nodes);
         if *broken == Broken::Yes || chain.iter().any(|w| w.1 == Wrapper::Throws) {
             return Outcome::Broken;
@@ -48,6 +60,12 @@ pub fn resolve(name: &str, root: &Node, argv: &[String]) -> Outcome {
     let Some(word) = argv.get(consumed) else {
         return Outcome::Listed(listing);
     };
+    if is_help(word) {
+        return Outcome::Listed(match node.description() {
+            "" => listing,
+            d => format!("{d}\n\n{listing}"),
+        });
+    }
 
     let mut words = prefix.to_vec();
     words.push(word.clone());
@@ -55,6 +73,31 @@ pub fn resolve(name: &str, root: &Node, argv: &[String]) -> Outcome {
         "{name}: unknown command: {}\n{listing}",
         words.join(" ")
     ))
+}
+
+fn is_help(word: &str) -> bool {
+    word == "-h" || word == "--help"
+}
+
+/// A flagless command's help: description, usage, subcommands.
+fn command_help(name: &str, description: &str, node: &Node, prefix: &[String]) -> String {
+    let mut out = String::new();
+    if !description.is_empty() {
+        out.push_str(&format!("{description}\n\n"));
+    }
+    let words: Vec<&str> = std::iter::once(name)
+        .chain(prefix.iter().map(String::as_str))
+        .collect();
+    out.push_str(&format!(
+        "Usage: {} [ARGS]...\n\nOptions:\n  -h, --help  Print help\n",
+        words.join(" ")
+    ));
+
+    let listing = listing(node, prefix);
+    if !listing.is_empty() {
+        out.push_str(&format!("\nCommands:\n{listing}"));
+    }
+    out
 }
 
 /// Wrappers a command runs under, outermost first, as (node id, wrapper).

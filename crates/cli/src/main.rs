@@ -17,6 +17,7 @@ use std::process::{Command, ExitCode};
 
 use config::Config;
 use eval::Evaluator;
+use flags::Spec;
 use tree::Node;
 
 const EXIT_USAGE: u8 = 2;
@@ -70,7 +71,8 @@ fn main() -> ExitCode {
 }
 
 /// `__parse <spec.json> args...`: prints bash that exports the flags' values and
-/// sets `$@` to the positionals. Bad args: usage on stderr, exit 2.
+/// sets `$@` to the positionals. `-h`/`--help`: bash that prints help and exits 0.
+/// Bad args: usage on stderr, exit 2.
 fn parse_flags(args: &[OsString]) -> ExitCode {
     let Some((spec_path, rest)) = args.split_first() else {
         return fail("nargs", Failure::Message(format!("{PARSE}: no spec")));
@@ -89,6 +91,13 @@ fn parse_flags(args: &[OsString]) -> ExitCode {
     match spec.parse(rest) {
         Ok(parsed) => {
             let _ = std::io::stdout().write_all(&spec.shell(&parsed));
+            ExitCode::SUCCESS
+        }
+        Err(e) if e.kind() == clap::error::ErrorKind::DisplayHelp => {
+            let mut shell = b"printf '%s' ".to_vec();
+            shell.extend_from_slice(&flags::quote(spec.help().as_bytes()));
+            shell.extend_from_slice(b"\nexit 0\n");
+            let _ = std::io::stdout().write_all(&shell);
             ExitCode::SUCCESS
         }
         Err(e) => {
@@ -136,11 +145,25 @@ fn run(config: &Config, args: &[OsString]) -> Result<ExitCode, Failure> {
     let path = walk.path();
 
     if !node.runnable {
+        if walk
+            .rest
+            .first()
+            .is_some_and(|w| w == "-h" || w == "--help")
+        {
+            out(&namespace_help(node, &path));
+            return Ok(ExitCode::SUCCESS);
+        }
         return Ok(namespace(config, node, &path, walk.rest.first()));
     }
 
     if let Some(error) = &node.error {
         return Err(error.clone().into());
+    }
+
+    let spec = command_spec(config, node, &path);
+    if spec.wants_help(walk.rest) {
+        out(&command_help(&spec, node, &path));
+        return Ok(ExitCode::SUCCESS);
     }
 
     let out = evaluator.build(&path)?;
@@ -154,6 +177,36 @@ fn run(config: &Config, args: &[OsString]) -> Result<ExitCode, Failure> {
 }
 
 /// A namespace reached: list its commands, or reject the word that named no child.
+/// A command's help, from meta: no build.
+fn command_spec(config: &Config, node: &Node, path: &[String]) -> Spec {
+    let mut words = vec![config.name.clone()];
+    words.extend(path.iter().cloned());
+    Spec {
+        name: words.join(" "),
+        description: node.description.clone(),
+        flags: node.flags.clone(),
+    }
+}
+
+/// Usage and flags, then any subcommands.
+fn command_help(spec: &Spec, node: &Node, path: &[String]) -> String {
+    let help = spec.help();
+    let listing = node.listing(path);
+    if listing.is_empty() {
+        return help;
+    }
+    format!("{help}\nCommands:\n{listing}")
+}
+
+/// The description, then the listing.
+fn namespace_help(node: &Node, path: &[String]) -> String {
+    let listing = node.listing(path);
+    if node.description.is_empty() {
+        return listing;
+    }
+    format!("{}\n\n{listing}", node.description)
+}
+
 fn namespace(config: &Config, node: &Node, path: &[String], word: Option<&OsString>) -> ExitCode {
     let errors: String = node.errors().iter().map(|e| format!("{e}\n")).collect();
     let listing = node.listing(path);

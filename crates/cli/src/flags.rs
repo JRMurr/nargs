@@ -17,6 +17,8 @@ const POSITIONALS: &str = "__args";
 pub struct Spec {
     /// The command's name, for usage and errors.
     pub name: String,
+    #[serde(default)]
+    pub description: String,
     pub flags: Vec<Flag>,
 }
 
@@ -24,6 +26,8 @@ pub struct Spec {
 pub struct Flag {
     /// `--long`.
     pub long: String,
+    #[serde(default)]
+    pub description: String,
     pub short: Option<char>,
     #[serde(flatten)]
     pub kind: Kind,
@@ -69,24 +73,9 @@ impl Spec {
 
     /// Flags anywhere in `args` (GNU style); `--` ends them. A flag that takes
     /// a value takes the next word even if it starts with `-`, as getopt does.
+    /// `-h`/`--help` is an error of kind `DisplayHelp`.
     pub fn parse(&self, args: &[OsString]) -> Result<Parsed, clap::Error> {
-        let mut command = clap::Command::new(self.name.clone())
-            .no_binary_name(true)
-            .disable_help_flag(true)
-            .disable_version_flag(true)
-            .args_override_self(true)
-            .arg(
-                Arg::new(POSITIONALS)
-                    .value_name("ARGS")
-                    .num_args(0..)
-                    .action(ArgAction::Append)
-                    .value_parser(value_parser!(OsString)),
-            );
-        for flag in &self.flags {
-            command = command.arg(flag.arg());
-        }
-
-        let mut matches = command.try_get_matches_from(args)?;
+        let mut matches = self.command().try_get_matches_from(args)?;
         let values = self.flags.iter().map(|f| f.value(&mut matches)).collect();
         let positionals = matches
             .remove_many::<OsString>(POSITIONALS)
@@ -96,6 +85,46 @@ impl Spec {
             values,
             positionals,
         })
+    }
+
+    /// Whether `args` ask for help: `-h`/`--help` where it would read as a
+    /// flag, so never after `--` or as a flag's value. Help beats bad args.
+    pub fn wants_help(&self, args: &[OsString]) -> bool {
+        match self.parse(args) {
+            Ok(_) => false,
+            Err(e) if e.kind() == clap::error::ErrorKind::DisplayHelp => true,
+            Err(_) => args
+                .iter()
+                .take_while(|a| *a != "--")
+                .any(|a| a == "-h" || a == "--help"),
+        }
+    }
+
+    /// The description, usage and flags.
+    pub fn help(&self) -> String {
+        let help = self.command().render_help().to_string();
+        if self.description.is_empty() {
+            return help;
+        }
+        // Not in the template, where `{` is markup.
+        format!("{}\n\n{help}", self.description)
+    }
+
+    fn command(&self) -> clap::Command {
+        let command = clap::Command::new(self.name.clone())
+            // Positionals are free-form: the usage line says enough.
+            .help_template("{usage-heading} {usage}\n\nOptions:\n{options}\n")
+            .no_binary_name(true)
+            .disable_version_flag(true)
+            .args_override_self(true)
+            .arg(
+                Arg::new(POSITIONALS)
+                    .value_name("ARGS")
+                    .num_args(0..)
+                    .action(ArgAction::Append)
+                    .value_parser(value_parser!(OsString)),
+            );
+        self.flags.iter().fold(command, |c, f| c.arg(f.arg()))
     }
 
     /// Bash that exports each flag's value and sets `$@` to the positionals.
@@ -136,7 +165,9 @@ impl Spec {
 
 impl Flag {
     fn arg(&self) -> Arg {
-        let mut arg = Arg::new(self.long.clone()).long(self.long.clone());
+        let mut arg = Arg::new(self.long.clone())
+            .long(self.long.clone())
+            .help(self.description.clone());
         if let Some(short) = self.short {
             arg = arg.short(short);
         }
@@ -205,6 +236,7 @@ mod tests {
     fn spec(flags: Vec<Flag>) -> Spec {
         Spec {
             name: "deploy".into(),
+            description: String::new(),
             flags,
         }
     }
@@ -212,6 +244,11 @@ mod tests {
     fn flag(long: &str, short: Option<char>, kind: Kind) -> Flag {
         Flag {
             long: long.into(),
+            description: if long == "env" {
+                "target environment".into()
+            } else {
+                String::new()
+            },
             short,
             var: format!("__nargs_flag_{}", long.replace('-', "_")),
             kind,
@@ -274,6 +311,67 @@ mod tests {
         );
     }
 
+    /// `-h`/`--help` before `--` asks for help; after it, it's a positional.
+    #[test]
+    fn help_flag() {
+        for args in [&["x", "-h"][..], &["--help", "--nope"]] {
+            let err = deploy().parse(&os(args)).unwrap_err();
+            assert_eq!(err.kind(), clap::error::ErrorKind::DisplayHelp, "{args:?}");
+        }
+        let parsed = deploy().parse(&os(&["--", "-h"])).unwrap();
+        assert_eq!(parsed.positionals, os(&["-h"]));
+    }
+
+    #[test]
+    fn wants_help() {
+        let spec = deploy();
+        for (args, want) in [
+            (&["x", "-h"][..], true),
+            (&["--help"], true),
+            (&["-nh"], true),
+            (&["--", "-h"], false),
+            (&["--env", "--help"], false),
+            (&["x"], false),
+            (&["--nope"], false),
+            (&["--nope", "-h"], true),
+            (&["--nope", "--", "-h"], false),
+        ] {
+            assert_eq!(spec.wants_help(&os(args)), want, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn help_shows_usage_and_flags() {
+        let mut spec = deploy();
+        spec.description = "deploy {usage} a service".into();
+        let help = spec.help();
+        for want in [
+            "deploy {usage} a service",
+            "Usage: deploy [OPTIONS] [ARGS]...",
+            "-e, --env <env>",
+            "target environment",
+            "[default: staging]",
+            "-n, --dry-run",
+            "--tag <tag>",
+        ] {
+            assert!(help.contains(want), "{want:?} not in:\n{help}");
+        }
+    }
+
+    /// No flags: anything else is free-form, so only the words themselves.
+    #[test]
+    fn wants_help_without_flags() {
+        let spec = spec(vec![]);
+        assert!(spec.wants_help(&os(&["-x", "a", "--help"])));
+        assert!(!spec.wants_help(&os(&["-x", "--", "-h"])));
+    }
+
+    #[test]
+    fn help_without_flags() {
+        let help = spec(vec![]).help();
+        assert!(help.starts_with("Usage: deploy [ARGS]..."), "{help}");
+    }
+
     /// As getopt: a value may start with `-`.
     #[test]
     fn values_may_start_with_dash() {
@@ -292,7 +390,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_and_missing_value() {
-        for args in [&["--nope"][..], &["--env"], &["-h"]] {
+        for args in [&["--nope"][..], &["--env"]] {
             let err = deploy().parse(&os(args)).unwrap_err();
             assert_eq!(err.exit_code(), 2, "{args:?}");
         }
@@ -461,6 +559,7 @@ mod tests {
             let var = format!("__nargs_flag_{i}");
             flags.push(Flag {
                 long: NAMES[i].into(),
+                description: String::new(),
                 short: tc.draw(gs::booleans()).then_some(SHORTS[i]),
                 kind: intent.kind(&var),
                 var,
