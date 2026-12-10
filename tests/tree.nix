@@ -4,6 +4,7 @@
 let
   inherit (pkgs) lib;
   nargs = import ../lib/tree.nix { inherit pkgs cli; };
+  flags = import ../lib/flags.nix { inherit lib; };
   inherit (nargs) command namespace;
 
   tree = {
@@ -228,6 +229,25 @@ let
     testFlagsValid = {
       expr = (command "c" { flags = deployFlags; } ({ flags, ... }: "true"))._nargs.error;
       expected = null;
+    };
+
+    # The documented defaults, written out.
+    testFlagsExplicitNulls = {
+      expr = (command "c" { flags.x = { short = null; default = null; }; } ({ flags, ... }: "true"))._nargs.error;
+      expected = null;
+    };
+
+    # The CLI may live anywhere, spaces included.
+    testParseQuotesPaths = {
+      expr = lib.hasInfix "'/my dir/nargs' __parse" (flags.parse "/my dir/nargs" "/spec" { });
+      expected = true;
+    };
+
+    # A bad _description names the namespace by its full path.
+    testNamespaceErrorPath = {
+      expr = let db = builtins.head (nargs.meta { db = namespace { tools = namespace { _description = 1; }; }; }).children;
+        in lib.hasInfix "namespace 'db.tools'" (builtins.head db.children).error;
+      expected = true;
     };
 
     # Values only reach function text: building says so; listing doesn't look.

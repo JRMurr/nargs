@@ -37,7 +37,7 @@ let
     in
     if !(spec ? default) then null
     else if type == "bool" then "bool flags take no default; they are false unless given"
-    else if type == "string" && !(isString d) then "default must be a string, got ${builtins.typeOf d}"
+    else if type == "string" && d != null && !(isString d) then "default must be a string, got ${builtins.typeOf d}"
     else if type == "list" && !(isList d && all isString d) then "default must be a list of strings"
     else null;
 
@@ -51,7 +51,7 @@ let
     else if !(isAttrs spec) then "must be an attrset, got ${builtins.typeOf spec}"
     else if unknown != [ ] then "unknown key(s) ${toJSON unknown}; known: ${toJSON specKeys}"
     else if !(elem (typeOf spec) types) then "type must be one of ${toJSON types}, got ${toJSON spec.type}"
-    else if spec ? short && !(isString spec.short && match "[A-Za-z0-9]" spec.short != null) then "short must be one letter or digit"
+    else if (spec.short or null) != null && !(isString spec.short && match "[A-Za-z0-9]" spec.short != null) then "short must be one letter or digit"
     else if (spec.short or null) == reservedShort then "-${reservedShort} is reserved"
     else if !(isString (spec.description or "")) then "description must be a string"
     else defaultError spec;
@@ -112,7 +112,7 @@ rec {
 
   # Starts the command's outermost script: parse, export, set "$@" to the positionals.
   parse = cli: specFile: vals: ''
-    __nargs_parsed=$(${cli} __parse ${specFile} "$@") || exit
+    __nargs_parsed=$(${lib.escapeShellArg cli} __parse ${lib.escapeShellArg specFile} "$@") || exit
     eval "$__nargs_parsed"
     unset __nargs_parsed
   '' + rebuild vals;

@@ -80,7 +80,7 @@ fn parse_flags(args: &[OsString]) -> ExitCode {
     let spec = std::fs::read(spec_path)
         .map_err(|e| e.to_string())
         .and_then(|json| flags::Spec::parse_json(&json).map_err(|e| e.to_string()));
-    let spec = match spec {
+    let mut spec = match spec {
         Ok(spec) => spec,
         Err(e) => {
             let message = format!("{PARSE}: {}: {e}", spec_path.to_string_lossy());
@@ -88,9 +88,16 @@ fn parse_flags(args: &[OsString]) -> ExitCode {
         }
     };
 
+    // The spec knows only the command's own name.
+    if let Some(name) = std::env::var_os(flags::COMMAND_VAR) {
+        spec.name = name.to_string_lossy().into_owned();
+    }
+
     match spec.parse(rest) {
         Ok(parsed) => {
-            let _ = std::io::stdout().write_all(&spec.shell(&parsed));
+            let mut shell = format!("unset {}\n", flags::COMMAND_VAR).into_bytes();
+            shell.extend_from_slice(&spec.shell(&parsed));
+            let _ = std::io::stdout().write_all(&shell);
             ExitCode::SUCCESS
         }
         Err(e) if e.kind() == clap::error::ErrorKind::DisplayHelp => {
@@ -145,11 +152,7 @@ fn run(config: &Config, args: &[OsString]) -> Result<ExitCode, Failure> {
     let path = walk.path();
 
     if !node.runnable {
-        if walk
-            .rest
-            .first()
-            .is_some_and(|w| w == "-h" || w == "--help")
-        {
+        if walk.rest.first().is_some_and(|w| flags::is_help(w)) {
             out(&namespace_help(node, &path));
             return Ok(ExitCode::SUCCESS);
         }
@@ -169,6 +172,9 @@ fn run(config: &Config, args: &[OsString]) -> Result<ExitCode, Failure> {
     let out = evaluator.build(&path)?;
     let mut command = Command::new(&out);
     command.args(walk.rest);
+    if !node.flags.is_empty() {
+        command.env(flags::COMMAND_VAR, &spec.name);
+    }
     for key in config::BAKED {
         command.env_remove(key);
     }
@@ -176,7 +182,6 @@ fn run(config: &Config, args: &[OsString]) -> Result<ExitCode, Failure> {
     Err(format!("{}: {error}", out.display()).into())
 }
 
-/// A namespace reached: list its commands, or reject the word that named no child.
 /// A command's help, from meta: no build.
 fn command_spec(config: &Config, node: &Node, path: &[String]) -> Spec {
     let mut words = vec![config.name.clone()];
@@ -216,6 +221,7 @@ fn color(stream: &impl IsTerminal) -> Color {
     Color::Always
 }
 
+/// A namespace reached: list its commands, or reject the word that named no child.
 fn namespace(config: &Config, node: &Node, path: &[String], word: Option<&OsString>) -> ExitCode {
     let errors: String = node.errors().iter().map(|e| format!("{e}\n")).collect();
 

@@ -35,12 +35,12 @@ let
       "nargs: command '${name}': ${flagsError}"
     else null;
 
-  # Like optsError, for a namespace's (or the root's) `_description`.
-  namespaceError = name: node:
+  # Like optsError, for a namespace's (or the root's, path []) `_description`.
+  namespaceError = path: node:
     let d = node._description or "";
     in
     if builtins.isString d then null
-    else "nargs: ${if name == null then "root" else "namespace '${name}'"}: _description must be a string, got ${builtins.typeOf d}";
+    else "nargs: ${if path == [ ] then "root" else "namespace '${lib.concatStringsSep "." path}'"}: _description must be a string, got ${builtins.typeOf d}";
 
   defaultWrapper = { script, ... }: ''exec ${script} "$@"'';
 
@@ -115,20 +115,20 @@ in
   # building a command with an error throws it.
   # Children are a list in attr order: as an attrset, a child named `outPath`
   # or `__toString` would change how toJSON prints it.
-  meta = let go = name: node: {
+  meta = let go = path: node: {
     runnable = isCommand node;
     # "" when invalid: `error` reports it.
     description =
       let d = if isCommand node then node._nargs.opts.description or "" else node._description or "";
       in if builtins.isString d then d else "";
-    error = if isCommand node then node._nargs.error else namespaceError name node;
+    error = if isCommand node then node._nargs.error else namespaceError path node;
     # For --help; [] when invalid.
     flags =
       if isCommand node && node._nargs.error == null
-      then (flags.spec name (node._nargs.opts.flags or { })).flags
+      then (flags.spec node._nargs.name (node._nargs.opts.flags or { })).flags
       else [ ];
-    children = lib.mapAttrsToList (name: child: { inherit name; } // go name child) (children node);
-  }; in go null;
+    children = lib.mapAttrsToList (name: child: { inherit name; } // go (path ++ [ name ]) child) (children node);
+  }; in go [ ];
 
   # Lazy attrset mirroring the tree; a command's derivation is under `_drv`,
   # apart from its children so none can shadow a derivation attr.

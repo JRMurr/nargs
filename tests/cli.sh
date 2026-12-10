@@ -116,6 +116,10 @@ check "$("$dev")" "$dev" --help
 check "-- --help" "$dev" misc echo -- --help
 check_has "print args" -- "$dev" misc echo a -h
 check_err "unexpected argument '--nope'" "$dev" deploy --nope
+# Usage names the command as typed.
+check_err "Usage: dev deploy " "$dev" deploy --nope
+# A flag's value is never help, even when other args are bad.
+check_exit 2 "$dev" deploy -e -h --nope
 
 # Completion: children of the node the typed words reach, with descriptions.
 check $'broken\t\ndeploy\tdeploy a service\ngreet\tsay hello\nmisc\todds and ends\nnixpkgs\t\ntools\tgreeting tools' "$dev" __complete

@@ -4,7 +4,7 @@
 //! The spec comes from tree.nix, which also names the shell variables: this
 //! module never derives a variable name.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 
 use clap::{Arg, ArgAction, value_parser};
@@ -12,6 +12,12 @@ use serde::Deserialize;
 
 /// Positionals' arg id; flag names never start with `_`.
 const POSITIONALS: &str = "__args";
+/// Ask for help; reserved, as lib/flags.nix enforces.
+const HELP_SHORT: &str = "-h";
+const HELP_LONG: &str = "--help";
+/// The command as typed (`dev db migrate`), for usage: the CLI sets it for
+/// `__parse`, whose shell unsets it.
+pub const COMMAND_VAR: &str = "__nargs_command";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Spec {
@@ -88,16 +94,14 @@ impl Spec {
     }
 
     /// Whether `args` ask for help: `-h`/`--help` where it would read as a
-    /// flag, so never after `--` or as a flag's value. Help beats bad args.
+    /// flag, so never after `--` or as a flag's value. Without flags, args are
+    /// free-form: any such word before `--`.
     pub fn wants_help(&self, args: &[OsString]) -> bool {
-        match self.parse(args) {
-            Ok(_) => false,
-            Err(e) if e.kind() == clap::error::ErrorKind::DisplayHelp => true,
-            Err(_) => args
-                .iter()
-                .take_while(|a| *a != "--")
-                .any(|a| a == "-h" || a == "--help"),
+        if self.flags.is_empty() {
+            return args.iter().take_while(|a| *a != "--").any(|a| is_help(a));
         }
+        self.parse(args)
+            .is_err_and(|e| e.kind() == clap::error::ErrorKind::DisplayHelp)
     }
 
     /// The description, usage and flags.
@@ -208,6 +212,11 @@ impl Flag {
             ),
         }
     }
+}
+
+/// `-h` or `--help`, which ask for help.
+pub fn is_help(word: &OsStr) -> bool {
+    word == HELP_SHORT || word == HELP_LONG
 }
 
 /// `bytes` as one single-quoted shell word.
@@ -333,7 +342,9 @@ mod tests {
             (&["--env", "--help"], false),
             (&["x"], false),
             (&["--nope"], false),
-            (&["--nope", "-h"], true),
+            // Bad args: the script reports them, not help.
+            (&["--nope", "-h"], false),
+            (&["-e", "-h", "--nope"], false),
             (&["--nope", "--", "-h"], false),
         ] {
             assert_eq!(spec.wants_help(&os(args)), want, "{args:?}");
