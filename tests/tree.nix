@@ -131,9 +131,6 @@ let
     { x.default = 1; }
     { x = { type = "list"; default = "a"; }; }
     { x = { type = "list"; default = [ 1 ]; }; }
-  ] ++ [
-    # Values only reach function text.
-    (command "c" { flags.x = { }; } "true")
   ];
 
   # Children named like derivation attrs must not clobber the parent's derivation.
@@ -222,6 +219,15 @@ let
     testFlagsValid = {
       expr = (command "c" { flags = deployFlags; } ({ flags, ... }: "true"))._nargs.error;
       expected = null;
+    };
+
+    # Values only reach function text: building says so; listing doesn't look.
+    testFlagsNeedFunctionText = {
+      expr = let tree = { c = command "c" { flags.x = { }; } "true"; }; in {
+        error = (builtins.head (nargs.meta tree).children).error;
+        builds = (builtins.tryEval (nargs.drvs tree).c._drv.drvPath).success;
+      };
+      expected = { error = null; builds = false; };
     };
 
     # Listing never forces text, even to check it is a function.

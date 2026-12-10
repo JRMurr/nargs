@@ -83,8 +83,10 @@ $ dev deploy web -n --tag a --tag b -e prod
 
 `${flags.x}` is a quoted shell word (a list: its words). Inside a double-quoted shell string, use
 the variable name instead; in a `''` string: `"to ''${${flags.env.var}}"`. Flags go anywhere in argv; `--` ends them.
-An unknown flag or a missing value exits `2`. `--help` and `-h` are reserved. Flags with plain
-string text are an error; commands without flags get argv untouched.
+A flag that takes a value takes the next word, even `-5` (as getopt); `-e=x` means `x`. An unknown
+flag or a missing value exits `2`. `--help` and `-h` are reserved. Flags with plain string text fail
+to build; commands without flags get argv untouched. Values reach wrappers and text through the
+environment: a wrapper that clears it (`env -i`, `sudo`) loses them.
 
 ## Wrappers
 

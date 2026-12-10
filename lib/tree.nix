@@ -22,10 +22,10 @@ let
   # Error message for keys nargs doesn't know (e.g. a typo or a wrapper value
   # outside `args`), a non-string description or bad flags, or null. Data, not
   # a throw: one bad command must not break listing or running the others.
-  optsError = name: opts: text:
+  optsError = name: opts:
     let
       unknown = builtins.filter (k: !(builtins.elem k knownOpts)) (builtins.attrNames opts);
-      flagsError = flags.error (opts.flags or { }) text;
+      flagsError = flags.error (opts.flags or { });
     in
     if unknown != [ ] then
       "nargs: command '${name}': unknown option(s) ${builtins.toJSON unknown}; known: ${builtins.toJSON knownOpts}; wrapper values go under `args`"
@@ -90,8 +90,10 @@ let
       parse =
         if cli == null then throw "nargs: command '${name}': flags need the nargs CLI (tree.nix `cli`)"
         else flags.parse cli specFile vals;
+      textError = flags.textError declared node._nargs.text;
     in
     if error != null then throw error
+    else if textError != null then throw "nargs: command '${name}': ${textError}"
     else pkgs.writeShellScript name (lib.optionalString (declared != { }) parse + wrapped);
 
   drvsWith = outer: node:
@@ -104,7 +106,7 @@ in
 {
   inherit isCommand;
 
-  command = name: opts: text: { _nargs = { inherit name text opts; error = optsError name opts text; }; };
+  command = name: opts: text: { _nargs = { inherit name text opts; error = optsError name opts; }; };
 
   namespace = attrs: attrs // { _nargsNamespace = true; };
 

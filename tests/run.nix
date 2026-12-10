@@ -21,7 +21,7 @@ let
   # The CLI under property test; tests/cli.sh builds its own.
   dev = nargs.lib.mkCli pkgs { name = "dev"; file = "commands.nix"; inputs = "none"; };
 
-  properties = [ "resolves-nix" "resolves-iets" "completes-nix" "completes-iets" ];
+  properties = [ "resolves-nix" "resolves-iets" "completes-nix" "completes-iets" "parses-nix" "parses-iets" ];
 
   tools = with pkgs; [
     nix

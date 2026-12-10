@@ -71,6 +71,11 @@ pub struct Project {
 
 impl Project {
     pub fn new(root: &Node) -> Self {
+        Project::from_nix(&render::commands_nix(root))
+    }
+
+    /// A project whose commands file is `commands_nix`.
+    pub fn from_nix(commands_nix: &str) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         // Not under CARGO_MANIFEST_DIR: a nix-built binary's is its build dir.
@@ -78,7 +83,7 @@ impl Project {
             .join("nargs-pbt")
             .join(format!("project-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(FILE), render::commands_nix(root)).unwrap();
+        std::fs::write(dir.join(FILE), commands_nix).unwrap();
         Project { dir }
     }
 

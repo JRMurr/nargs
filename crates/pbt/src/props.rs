@@ -67,3 +67,20 @@ pub fn completes(tc: TestCase, evaluator: Evaluator) {
         model::complete(&root, &words)
     );
 }
+
+/// `dev ns cmd argv...` with random flags: every script layer sees the
+/// model's values, and the command the model's positionals.
+pub fn parses(tc: TestCase, evaluator: Evaluator) {
+    let case = tc.draw(crate::flags::case());
+    let commands_nix = case.commands_nix();
+    tc.note(&commands_nix);
+    let project = Project::from_nix(&commands_nix);
+
+    let out = project.run(evaluator, &case.argv());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "stderr: {stderr}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&case.expected())
+    );
+}

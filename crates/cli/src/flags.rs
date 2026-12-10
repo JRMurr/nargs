@@ -38,8 +38,9 @@ pub enum Kind {
     String { default: Option<String> },
     /// `--flag`; true if given.
     Bool,
-    /// `--flag value`, repeatable. A bash array can't be exported, so the
-    /// values travel in `transport` as quoted words.
+    /// `--flag value`, repeatable. A bash array can't be exported, so item
+    /// `i` travels raw in `<transport>__<i>` and the count in `<transport>__n`.
+    /// One variable per item: each stays within the kernel's per-string limit.
     List {
         default: Vec<String>,
         transport: String,
@@ -66,7 +67,8 @@ impl Spec {
         serde_json::from_slice(json)
     }
 
-    /// Flags anywhere in `args` (GNU style); `--` ends them.
+    /// Flags anywhere in `args` (GNU style); `--` ends them. A flag that takes
+    /// a value takes the next word even if it starts with `-`, as getopt does.
     pub fn parse(&self, args: &[OsString]) -> Result<Parsed, clap::Error> {
         let mut command = clap::Command::new(self.name.clone())
             .no_binary_name(true)
@@ -99,18 +101,27 @@ impl Spec {
     /// Bash that exports each flag's value and sets `$@` to the positionals.
     pub fn shell(&self, parsed: &Parsed) -> Vec<u8> {
         let mut out = Vec::new();
-        for (flag, value) in self.flags.iter().zip(&parsed.values) {
-            let (var, word) = match (&flag.kind, value) {
-                (Kind::List { transport, .. }, Value::List(items)) => {
-                    (transport, quote(&words(items)))
-                }
-                (_, Value::String(s)) => (&flag.var, quote(s.as_bytes())),
-                (_, Value::Bool(b)) => (&flag.var, b.to_string().into_bytes()),
-                (_, Value::List(_)) => unreachable!("list value for a non-list flag"),
-            };
+        let mut export = |var: &str, word: &[u8]| {
             out.extend_from_slice(format!("export {var}=").as_bytes());
-            out.extend_from_slice(&word);
+            out.extend_from_slice(word);
             out.push(b'\n');
+        };
+
+        for (flag, value) in self.flags.iter().zip(&parsed.values) {
+            match (&flag.kind, value) {
+                (Kind::List { transport, .. }, Value::List(items)) => {
+                    export(
+                        &format!("{transport}__n"),
+                        items.len().to_string().as_bytes(),
+                    );
+                    for (i, item) in items.iter().enumerate() {
+                        export(&format!("{transport}__{i}"), &quote(item.as_bytes()));
+                    }
+                }
+                (_, Value::String(s)) => export(&flag.var, &quote(s.as_bytes())),
+                (_, Value::Bool(b)) => export(&flag.var, b.to_string().as_bytes()),
+                (_, Value::List(_)) => unreachable!("list value for a non-list flag"),
+            }
         }
 
         out.extend_from_slice(b"set --");
@@ -135,6 +146,7 @@ impl Flag {
             Kind::String { default } => {
                 let arg = arg
                     .action(ArgAction::Set)
+                    .allow_hyphen_values(true)
                     .value_parser(value_parser!(OsString));
                 match default {
                     Some(d) => arg.default_value(d.clone()),
@@ -143,6 +155,7 @@ impl Flag {
             }
             Kind::List { default, .. } => arg
                 .action(ArgAction::Append)
+                .allow_hyphen_values(true)
                 .value_parser(value_parser!(OsString))
                 .default_values(default.clone()),
         }
@@ -166,12 +179,6 @@ impl Flag {
     }
 }
 
-/// Quoted words, space separated: `eval "array=($words)"` rebuilds the list.
-fn words(items: &[OsString]) -> Vec<u8> {
-    let quoted: Vec<Vec<u8>> = items.iter().map(|i| quote(i.as_bytes())).collect();
-    quoted.join(&b' ')
-}
-
 /// `bytes` as one single-quoted shell word.
 pub fn quote(bytes: &[u8]) -> Vec<u8> {
     let mut out = vec![b'\''];
@@ -191,8 +198,9 @@ mod tests {
     use super::*;
     use hegel::TestCase;
     use hegel::generators::{self as gs, Generator};
+    use std::io::Write;
     use std::os::unix::ffi::OsStringExt;
-    use std::process::Command;
+    use std::process::{Command, Stdio};
 
     fn spec(flags: Vec<Flag>) -> Spec {
         Spec {
@@ -266,6 +274,16 @@ mod tests {
         );
     }
 
+    /// As getopt: a value may start with `-`.
+    #[test]
+    fn values_may_start_with_dash() {
+        let parsed = deploy()
+            .parse(&os(&["--env", "-5", "--tag", "--env", "-e", "-x"]))
+            .unwrap();
+        assert_eq!(parsed.values[0], Value::String("-x".into()));
+        assert_eq!(parsed.values[2], Value::List(os(&["--env"])));
+    }
+
     #[test]
     fn last_string_wins() {
         let parsed = deploy().parse(&os(&["--env", "a", "-e", "b"])).unwrap();
@@ -289,7 +307,8 @@ mod tests {
             shell,
             "export __nargs_flag_env='staging'\n\
              export __nargs_flag_dry_run=true\n\
-             export __nargs_list_tag=''\\''x'\\'''\n\
+             export __nargs_list_tag__n=1\n\
+             export __nargs_list_tag__0='x'\n\
              set -- 'a b'\n"
         );
     }
@@ -373,7 +392,12 @@ mod tests {
         }
     }
 
-    /// Flag values and positionals: never start with `-`, which reads as a flag.
+    /// Flag values may start with `-`: the flag takes the next word regardless.
+    fn value() -> impl Generator<String> {
+        gs::from_regex("[a-z ='\"$-]{0,4}").fullmatch(true)
+    }
+
+    /// Positionals: never start with `-`, which reads as a flag.
     fn word() -> impl Generator<String> {
         gs::from_regex("([a-z ='\"$][a-z ='\"$-]{0,3})?").fullmatch(true)
     }
@@ -382,19 +406,23 @@ mod tests {
         gs::vecs(word()).max_size(2)
     }
 
+    fn value_list() -> impl Generator<Vec<String>> {
+        gs::vecs(value()).max_size(2)
+    }
+
     #[hegel::composite]
     fn intent(tc: &TestCase) -> Intent {
         match tc.draw(gs::sampled_from(&[0u8, 1, 2][..])) {
             0 => Intent::String {
-                default: tc.draw(gs::optional(word())),
-                given: tc.draw(word_list()),
+                default: tc.draw(gs::optional(value())),
+                given: tc.draw(value_list()),
             },
             1 => Intent::Bool {
                 times: tc.draw(gs::integers::<usize>().max_value(2)),
             },
             _ => Intent::List {
-                default: tc.draw(word_list()),
-                given: tc.draw(word_list()),
+                default: tc.draw(value_list()),
+                given: tc.draw(value_list()),
             },
         }
     }
@@ -511,22 +539,70 @@ mod tests {
         assert_eq!(bash(script, &quote(&value)), value);
     }
 
-    /// A list's transport value rebuilds the list in bash, as the scripts do.
+    /// lib/flags.nix's `rebuild` for a list flag `tag`.
+    const REBUILD: &str = r#"__nargs_flag_tag=()
+for ((__nargs_i = 0; __nargs_i < __nargs_list_tag__n; __nargs_i++)); do
+  __nargs_v=__nargs_list_tag__$__nargs_i
+  __nargs_flag_tag+=("${!__nargs_v}")
+done
+for i in "${__nargs_flag_tag[@]}"; do printf '%s\0' "$i"; done"#;
+
+    /// Evals the shell for `items` as `--tag`, then rebuilds the list in a
+    /// child process, as a command's inner script does; returns its items.
+    fn through_scripts(items: &[OsString]) -> Vec<u8> {
+        let spec = deploy();
+        let parsed = Parsed {
+            values: vec![
+                Value::String("".into()),
+                Value::Bool(false),
+                Value::List(items.to_vec()),
+            ],
+            positionals: vec![],
+        };
+        // On stdin, as `$(nargs __parse ...)` delivers it: an argument this
+        // big would hit the very limit under test.
+        let child = String::from_utf8(quote(REBUILD.as_bytes())).unwrap();
+        let mut bash = Command::new("bash")
+            .args(["-c", &format!("eval \"$(cat)\"; exec bash -c {child}")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("bash");
+        bash.stdin
+            .take()
+            .unwrap()
+            .write_all(&spec.shell(&parsed))
+            .unwrap();
+        let out = bash.wait_with_output().unwrap();
+        assert!(out.status.success(), "bash exited {}", out.status);
+        out.stdout
+    }
+
+    fn nul_joined(items: &[OsString]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for item in items {
+            out.extend_from_slice(item.as_bytes());
+            out.push(0);
+        }
+        out
+    }
+
+    /// A list survives export to a child process and the rebuild there.
     #[hegel::test(test_cases = 64)]
-    fn words_round_trip(tc: TestCase) {
+    fn list_round_trips(tc: TestCase) {
         let items: Vec<OsString> = tc
             .draw(gs::vecs(bytes()).max_size(4))
             .into_iter()
             .map(OsString::from_vec)
             .collect();
-        let script =
-            "eval \"t=$1\"; eval \"a=($t)\"; for i in \"${a[@]}\"; do printf '%s\\0' \"$i\"; done";
+        assert_eq!(through_scripts(&items), nul_joined(&items));
+    }
 
-        let mut want = Vec::new();
-        for item in &items {
-            want.extend_from_slice(item.as_bytes());
-            want.push(0);
-        }
-        assert_eq!(bash(script, &quote(&words(&items))), want);
+    /// Any item argv can hold fits: quoted in one variable, a 100 KB `'...'`
+    /// item would be 400 KB, past the kernel's 128 KiB per string.
+    #[test]
+    fn large_list_item_fits() {
+        let items = vec![OsString::from_vec(vec![b'\''; 100_000])];
+        assert_eq!(through_scripts(&items), nul_joined(&items));
     }
 }

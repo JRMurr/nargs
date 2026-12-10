@@ -7,9 +7,11 @@
 #   bool:   true if given; no default
 #   list:   repeatable; default []
 #
-# Values live in `__nargs_flag_<name>` (`-` as `_`). A list can't be exported,
-# so it travels as quoted words in `__nargs_list_<name>` and is rebuilt as an
-# array in each script.
+# Values live in `__nargs_flag_<name>` (`-` as `_`), exported from the outer
+# script to the rest. A bash array can't be exported, so list item `i` travels
+# raw in `__nargs_list_<name>__<i>` with the count in `__nargs_list_<name>__n`
+# (names have no `_`, so `__` can't collide); each script rebuilds the array.
+# Wrappers that clear the environment (`env -i`, `sudo`) lose the values.
 # TODO: required flags, choices, `--no-<bool>`, typed positionals.
 { lib }:
 let
@@ -55,20 +57,24 @@ let
     else defaultError spec;
 in
 rec {
-  # The first problem with a command's flags, or null. `text` is forced only
-  # to check it is a function, and a throw there is left for the build.
-  error = flags: text:
+  # The first problem with a command's flags, or null. Never forces the text:
+  # listing must survive any error in it. textError checks it at build time.
+  error = flags:
     let
       problems = lib.mapAttrsToList (name: spec: let e = flagError name spec; in if e == null then null else "flag '${name}': ${e}") flags;
       first = lib.findFirst (e: e != null) null problems;
       shorts = filter (s: s != null) (map (s: s.short or null) (attrValues flags));
-      textCheck = builtins.tryEval (builtins.isFunction text);
     in
     if !(isAttrs flags) then "flags must be an attrset, got ${builtins.typeOf flags}"
     else if flags == { } then null
     else if first != null then first
     else if length (lib.unique shorts) != length shorts then "duplicate short flags ${toJSON shorts}"
-    else if textCheck.success && !textCheck.value then "flags need function text: ({ flags, ... }: ''...'')"
+    else null;
+
+  # Values only reach function text.
+  textError = flags: text:
+    if flags != { } && !(builtins.isFunction text)
+    then "flags need function text: ({ flags, ... }: ''...'')"
     else null;
 
   # What `flags.<name>` interpolates to: a quoted word, or a list's words.
@@ -93,9 +99,15 @@ rec {
       flags;
   };
 
-  # Lists as arrays, from their exported words.
+  # Lists as arrays, from their exported items.
   rebuild = vals: lib.concatMapStrings
-    (v: "eval \"${v.var}=(\$${v._transport})\"\n")
+    (v: ''
+      ${v.var}=()
+      for ((__nargs_i = 0; __nargs_i < ${v._transport}__n; __nargs_i++)); do
+        __nargs_v=${v._transport}__$__nargs_i
+        ${v.var}+=("''${!__nargs_v}")
+      done
+    '')
     (filter (v: v ? _transport) (attrValues vals));
 
   # Starts the command's outermost script: parse, export, set "$@" to the positionals.
@@ -112,6 +124,8 @@ rec {
       scalars = filter (v: !(v ? _transport)) (attrValues vals);
     in
     rebuild vals
-    + lib.optionalString (lists != [ ]) "unset ${toString (map (v: v._transport) lists)}\n"
+    + lib.optionalString (lists != [ ]) ''
+      unset __nargs_i __nargs_v "''${!__nargs_list_@}"
+    ''
     + lib.optionalString (scalars != [ ]) "export -n ${toString (map (v: v.var) scalars)}\n";
 }

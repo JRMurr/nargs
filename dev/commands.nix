@@ -16,7 +16,7 @@
   test = command "test" { description = "every suite in bubblewrap; args go to each property"; }
     ''nix run .#test -- "$@"'' // {
     prop = command "prop" { description = "one property via cargo: <name> [hegel args]"; } ''
-      property=''${1:?usage: dev test prop <resolves-nix|resolves-iets|completes-nix|completes-iets> [hegel args]}
+      property=''${1:?usage: dev test prop <resolves-nix|resolves-iets|completes-nix|completes-iets|parses-nix|parses-iets> [hegel args]}
       shift
       cargo run --manifest-path crates/pbt/Cargo.toml --bin "$property" -- "$@"
     '';
