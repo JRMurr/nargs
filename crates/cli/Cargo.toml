@@ -1,0 +1,11 @@
+# The CLI behind every mkCli package: resolves argv against the command tree,
+# lists, completes and runs commands. mkCli's `bin/<name>` sets NARGS_* and execs it.
+[package]
+name = "nargs"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -40,7 +40,13 @@ fn attrs(node: &Node) -> String {
 }
 
 fn expr(node: &Node) -> String {
-    let Kind::Command { name, description, arg, broken } = &node.kind else {
+    let Kind::Command {
+        name,
+        description,
+        arg,
+        broken,
+    } = &node.kind
+    else {
         return format!("namespace {}", attrs(node));
     };
 

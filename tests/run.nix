@@ -12,7 +12,8 @@ let
   pbtArgs = {
     pname = "nargs-pbt";
     version = "0.0.0";
-    src = craneLib.cleanCargoSource ../tests/pbt;
+    src = craneLib.cleanCargoSource ../.;
+    cargoExtraArgs = "-p nargs-pbt";
     doCheck = false;
   };
   pbt = craneLib.buildPackage (pbtArgs // { cargoArtifacts = craneLib.buildDepsOnly pbtArgs; });
@@ -44,8 +45,8 @@ let
     bash tests/cli.sh
 
     for property in ${lib.escapeShellArgs properties}; do
-      echo "== tests/pbt: $property"
-      NARGS_DEV=${lib.getExe dev} ${pbt}/bin/$property --database tests/pbt/.hegel "$@"
+      echo "== crates/pbt: $property"
+      NARGS_DEV=${lib.getExe dev} ${pbt}/bin/$property --database crates/pbt/.hegel "$@"
     done
   '';
 in

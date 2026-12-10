@@ -1,0 +1,9 @@
+function @fn@
+  set -l items ('@name@' __complete (commandline -opc)[2..] 2>/dev/null)
+  if set -q items[1]
+    printf '%s\n' $items
+  else
+    __fish_complete_path (commandline -ct)
+  end
+end
+complete -c '@name@' -f -a "(@fn@)"

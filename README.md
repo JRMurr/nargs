@@ -21,7 +21,7 @@ Define commands as a Nix attrset; a small CLI evaluates and builds only the one 
 ```
 
 ```nix
-# shell: flake (nargs.lib.mkCli) or not (import nargs {}).mkCli
+# shell: flake (nargs.lib.mkCli) or not ((import nargs).mkCli)
 packages = [ (nargs.lib.mkCli pkgs { name = "dev"; file = "commands.nix"; }) ];
 ```
 
@@ -150,7 +150,7 @@ dev __completions zsh > ~/.zfunc/_dev   # a directory on your fpath
 | `name`      |          | CLI name                                                        |
 | `file`      |          | commands file, relative to project root                         |
 | `inputs`    | `"auto"` | `"flake"`, `"none"`, or `"auto"` (flake if `flake.nix` exists)  |
-| `iets`      | flake: bundled; else `null` | iets package to bake in                          |
+| `iets`      | bundled  | iets package to bake in; `null` for none                        |
 | `evaluator` | `"iets"` if `iets` set, else `"nix"` | env `NARGS_EVALUATOR` overrides        |
 
 Project root: `NARGS_ROOT`, else git toplevel if it contains `file`, else nearest parent containing `file`.
@@ -166,17 +166,18 @@ don't make `iets` follow your nixpkgs, which also forces a source build. `NARGS_
 
 ## Tests
 
-The dev shell (`nix develop ./dev`, or direnv via `.envrc`) has tix, cargo and a `dev` CLI
-built with nargs from this checkout (`dev/commands.nix`):
+The dev shell (`nix develop ./dev`, or direnv via `.envrc`) has tix, the Rust toolchain
+(`rust-toolchain.toml`) and a `dev` CLI built with nargs from this checkout (`dev/commands.nix`).
+`./dev` only adds tix, which stays out of consumers' locks; `nix develop` is the shell without it.
 
 ```sh
-dev check                 # tree/mkCli tests, sandboxed (nix flake check)
-dev types                 # tix check (dev flake; tix stays out of consumers' locks)
+dev check                 # tree, mkCli and CLI tests, rustfmt, clippy; sandboxed (nix flake check)
+dev types                 # tix check
 dev test                  # everything: flake check, tests/cli.sh (CLI end to end) and the
-                          # property tests (hegel: random trees vs a model), in bubblewrap
-                          # against the host nix daemon. Linux. Args go to each property:
+                          # property tests (crates/pbt, hegel: random trees vs a model), in
+                          # bubblewrap against the host nix daemon. Linux. Args go to each property:
 dev test --test-cases 1000
 dev test prop resolves-nix --test-cases 50   # one property via cargo
 ```
 
-Without the shell: `nix flake check`, `nix flake check ./dev`, `nix run ./dev#test -- ARGS`.
+Without the shell: `nix flake check`, `nix flake check ./dev`, `nix run .#test -- ARGS`.

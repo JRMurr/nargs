@@ -15,15 +15,41 @@ pub const RESERVED: &[&str] = &["_nargs", "_nargsNamespace", "_wrapper", "_drv"]
 /// Names Nix gives meaning to in a derivation or attrset; a child so named
 /// must not change how its parent builds or serializes.
 const NIX_KEYS: &[&str] = &[
-    "type", "outPath", "drvPath", "outputs", "out", "meta", "name", "all",
-    "__toString", "__functor", "__ignoreNulls",
+    "type",
+    "outPath",
+    "drvPath",
+    "outputs",
+    "out",
+    "meta",
+    "name",
+    "all",
+    "__toString",
+    "__functor",
+    "__ignoreNulls",
 ];
 
 /// Hostile child names: nargs's own, CLI words, punctuation, unicode.
 /// `_nargs` and `_wrapper` are left out: a node there is a user error, not a child.
 const SPECIAL_KEYS: &[&str] = &[
-    "_drv", "children", "runnable", "description", "__complete", "__completions", "", "-h", "--", "a b", "a.b", "a\"b", "a\\b",
-    "${x}", "'", "\u{e9}", "\u{1f600}", "a\nb", "a\tb",
+    "_drv",
+    "children",
+    "runnable",
+    "description",
+    "__complete",
+    "__completions",
+    "",
+    "-h",
+    "--",
+    "a b",
+    "a.b",
+    "a\"b",
+    "a\\b",
+    "${x}",
+    "'",
+    "\u{e9}",
+    "\u{1f600}",
+    "a\nb",
+    "a\tb",
 ];
 
 /// Characters for free-form names and descriptions. Nix strings cannot hold NUL.
@@ -47,7 +73,12 @@ const SPECIAL_NAMES: &[&str] = &["", ".hidden", "a b", "a/b", "\u{e9}", "-", "a\
 #[derive(Debug, Clone)]
 pub enum Kind {
     /// `name` is the first arg to `command`; `arg` is its `opts.args.v`, shown by wrappers.
-    Command { name: String, description: String, arg: String, broken: Broken },
+    Command {
+        name: String,
+        description: String,
+        arg: String,
+        broken: Broken,
+    },
     Namespace,
 }
 
@@ -82,7 +113,9 @@ impl Node {
 
     /// Reachable children in attr order.
     pub fn kids(&self) -> impl Iterator<Item = (&String, &Node)> {
-        self.children.iter().filter(|(k, _)| !RESERVED.contains(&k.as_str()))
+        self.children
+            .iter()
+            .filter(|(k, _)| !RESERVED.contains(&k.as_str()))
     }
 
     fn number(&mut self, next: &mut usize) {
@@ -115,15 +148,29 @@ fn node(tc: &TestCase, depth: usize) -> Node {
         ));
         let description = tc.draw(text());
         let arg = tc.draw(text());
-        let broken = if tc.draw(gs::weighted_booleans(0.2)) { Broken::Yes } else { Broken::No };
-        Kind::Command { name, description, arg, broken }
+        let broken = if tc.draw(gs::weighted_booleans(0.2)) {
+            Broken::Yes
+        } else {
+            Broken::No
+        };
+        Kind::Command {
+            name,
+            description,
+            arg,
+            broken,
+        }
     } else {
         Kind::Namespace
     };
 
     let wrapper = tc.draw(gs::optional(gs::sampled_from(&WRAPPERS[..])));
     let children = children(tc, depth);
-    Node { id: 0, kind, wrapper, children }
+    Node {
+        id: 0,
+        kind,
+        wrapper,
+        children,
+    }
 }
 
 fn children(tc: &TestCase, depth: usize) -> BTreeMap<String, Node> {
@@ -146,7 +193,12 @@ fn children(tc: &TestCase, depth: usize) -> BTreeMap<String, Node> {
 pub fn tree(tc: &TestCase) -> Node {
     let wrapper = tc.draw(gs::optional(gs::sampled_from(&WRAPPERS[..])));
     let children = children(tc, MAX_DEPTH);
-    let mut root = Node { id: 0, kind: Kind::Namespace, wrapper, children };
+    let mut root = Node {
+        id: 0,
+        kind: Kind::Namespace,
+        wrapper,
+        children,
+    };
     root.number(&mut 0);
     root
 }
@@ -166,7 +218,13 @@ pub fn argv(tc: &TestCase, root: Node) -> Vec<String> {
         words.push(key);
     }
 
-    let extra = tc.draw(gs::vecs(hegel::one_of!(key(), gs::text().exclude_characters("\0").max_size(MAX_TEXT))).max_size(3));
+    let extra = tc.draw(
+        gs::vecs(hegel::one_of!(
+            key(),
+            gs::text().exclude_characters("\0").max_size(MAX_TEXT)
+        ))
+        .max_size(3),
+    );
     words.extend(extra);
     words
 }

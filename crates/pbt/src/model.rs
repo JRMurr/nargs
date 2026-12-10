@@ -22,7 +22,9 @@ pub enum Outcome {
 fn walk<'a>(root: &'a Node, argv: &[String]) -> Vec<&'a Node> {
     let mut nodes = vec![root];
     for word in argv {
-        let Some(child) = nodes.last().unwrap().child(word) else { break };
+        let Some(child) = nodes.last().unwrap().child(word) else {
+            break;
+        };
         nodes.push(child);
     }
     nodes
@@ -49,7 +51,10 @@ pub fn resolve(name: &str, root: &Node, argv: &[String]) -> Outcome {
 
     let mut words = prefix.to_vec();
     words.push(word.clone());
-    Outcome::Unknown(format!("{name}: unknown command: {}\n{listing}", words.join(" ")))
+    Outcome::Unknown(format!(
+        "{name}: unknown command: {}\n{listing}",
+        words.join(" ")
+    ))
 }
 
 /// Wrappers a command runs under, outermost first, as (node id, wrapper).
@@ -91,7 +96,11 @@ fn listing(node: &Node, prefix: &[String]) -> String {
     // Stable, by path only, like jq sort_by(.path).
     rows.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let width = rows.iter().map(|(p, _)| p.chars().count()).max().unwrap_or(0);
+    let width = rows
+        .iter()
+        .map(|(p, _)| p.chars().count())
+        .max()
+        .unwrap_or(0);
     let mut out = String::new();
     for (path, description) in rows {
         out.push_str(&path);

@@ -1,0 +1,13 @@
+#compdef @name@
+@fn@() {
+  local -a items
+  local line name desc
+  for line in "${(@f)$('@name@' __complete "${(@)words[2,CURRENT-1]}" 2>/dev/null)}"; do
+    [[ -n $line ]] || continue
+    name=${line%%$'\t'*}
+    desc=${line#*$'\t'}
+    items+=("${name//:/\\:}${desc:+:$desc}")
+  done
+  if (( ${#items} )); then _describe command items; else _files; fi
+}
+compdef @fn@ '@name@'

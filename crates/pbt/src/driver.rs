@@ -28,7 +28,11 @@ impl Evaluator {
 
 fn stdout(cmd: &mut Command) -> String {
     let out = cmd.output().expect("spawn");
-    assert!(out.status.success(), "{cmd:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{cmd:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 
@@ -54,7 +58,8 @@ fn dev() -> &'static Path {
 fn nix_path() -> &'static str {
     static PATH: OnceLock<String> = OnceLock::new();
     PATH.get_or_init(|| {
-        let nix = stdout(Command::new("nix-build").args(["--no-out-link", "<nixpkgs>", "-A", "nix"]));
+        let nix =
+            stdout(Command::new("nix-build").args(["--no-out-link", "<nixpkgs>", "-A", "nix"]));
         format!("{nix}/bin:{}", std::env::var("PATH").unwrap())
     })
 }
@@ -69,7 +74,9 @@ impl Project {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         // Not under CARGO_MANIFEST_DIR: a nix-built binary's is its build dir.
-        let dir = std::env::temp_dir().join("nargs-pbt").join(format!("project-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir()
+            .join("nargs-pbt")
+            .join(format!("project-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(FILE), render::commands_nix(root)).unwrap();
         Project { dir }

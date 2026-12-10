@@ -1,9 +1,8 @@
-# Eval-only tests for lib/mkcli.nix.
-{ pkgs }:
+# Eval-only tests for lib/mkcli.nix, through the flake's mkCli.
+{ pkgs, mkCli }:
 let
   inherit (pkgs) lib;
-  mkCli = import ../lib/mkcli.nix pkgs;
-  builds = args: (builtins.tryEval (mkCli ({ name = "dev"; file = "commands.nix"; } // args)).drvPath).success;
+  builds = args: (builtins.tryEval (mkCli pkgs ({ name = "dev"; file = "commands.nix"; } // args)).drvPath).success;
 
   failures = lib.runTests {
     testInputsValid = {

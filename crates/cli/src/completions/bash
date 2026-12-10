@@ -1,0 +1,5 @@
+@fn@() {
+  local IFS=$'\n'
+  COMPREPLY=($(compgen -W "$('@name@' __complete "${COMP_WORDS[@]:1:COMP_CWORD-1}" 2>/dev/null | cut -f1)" -- "${COMP_WORDS[COMP_CWORD]}"))
+}
+complete -o default -F @fn@ '@name@'

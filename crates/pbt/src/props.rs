@@ -16,7 +16,10 @@ const CLI_WORDS: &[&str] = &["__complete", "__completions"];
 pub fn resolves(tc: TestCase, evaluator: Evaluator) {
     let root = tc.draw(tree::tree());
     let argv = tc.draw(tree::argv(root.clone()));
-    tc.assume(argv.first().is_none_or(|w| !CLI_WORDS.contains(&w.as_str())));
+    tc.assume(
+        argv.first()
+            .is_none_or(|w| !CLI_WORDS.contains(&w.as_str())),
+    );
     let project = Project::new(&root);
     tc.note(&render::commands_nix(&root));
 
@@ -28,7 +31,10 @@ pub fn resolves(tc: TestCase, evaluator: Evaluator) {
     match model::resolve(NAME, &root, &argv) {
         Outcome::Ran(want) => {
             assert_eq!(code, Some(0), "stderr: {stderr}");
-            assert_eq!(String::from_utf8_lossy(&stdout), String::from_utf8_lossy(&want));
+            assert_eq!(
+                String::from_utf8_lossy(&stdout),
+                String::from_utf8_lossy(&want)
+            );
         }
         Outcome::Broken => assert_eq!(code, Some(EXIT_NARGS), "stderr: {stderr}"),
         Outcome::Listed(want) => {
@@ -56,5 +62,8 @@ pub fn completes(tc: TestCase, evaluator: Evaluator) {
 
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "stderr: {stderr}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout), model::complete(&root, &words));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        model::complete(&root, &words)
+    );
 }

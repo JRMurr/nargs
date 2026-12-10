@@ -34,7 +34,7 @@ check_exit() {
 dev=$(nix build --no-link --print-out-paths --impure --expr "
   (builtins.getFlake \"$repo\").lib.mkCli (import <nixpkgs> { }) { name = \"dev\"; file = \"commands.nix\"; }
 ")/bin/dev
-grep -q '^NARGS_DEFAULT_EVALUATOR=iets$' "$dev" || fail "default evaluator is not iets"
+grep -q '^export NARGS_DEFAULT_EVALUATOR=iets$' "$dev" || fail "default evaluator is not iets"
 share=$(dirname "$dev")/../share
 fish=$(nix-build --no-out-link '<nixpkgs>' -A fish)/bin/fish
 zsh=$(nix-build --no-out-link '<nixpkgs>' -A zsh)/bin/zsh
@@ -195,7 +195,18 @@ grep -q "typo.*unknown option" "$work/stderr" || fail "listing stderr lacks typo
 grep -q "num.*description" "$work/stderr" || fail "listing stderr lacks num error: $(cat "$work/stderr")"
 check $'fails\t\nnum\t\nok\t\ntypo\t' "$dev" __complete
 
-rm -rf "${work:?}"/{plain,nogit,mono,flake,inputs,outer,bad}
+# Settings baked into the CLI do not leak into commands; the user's override does.
+leak="$work/leak"
+mkdir -p "$leak"
+cat >"$leak/commands.nix" <<'EOF'
+{ command, ... }: {
+  env = command "env" { } "env | grep '^NARGS_' | cut -d= -f1 | sort";
+}
+EOF
+cd "$leak"
+check "NARGS_EVALUATOR" "$dev" env
+
+rm -rf "${work:?}"/{plain,nogit,mono,flake,inputs,outer,bad,leak}
 }
 
 echo "evaluator: nix"
