@@ -11,14 +11,14 @@ mod root;
 mod tree;
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 
 use config::Config;
 use eval::Evaluator;
 use flags::Spec;
-use tree::Node;
+use tree::{Color, Node};
 
 const EXIT_USAGE: u8 = 2;
 /// nargs failed (setup, eval, build) before running the command, as with env(1).
@@ -191,7 +191,7 @@ fn command_spec(config: &Config, node: &Node, path: &[String]) -> Spec {
 /// Usage and flags, then any subcommands.
 fn command_help(spec: &Spec, node: &Node, path: &[String]) -> String {
     let help = spec.help();
-    let listing = node.listing(path);
+    let listing = node.listing(path, color(&std::io::stdout()));
     if listing.is_empty() {
         return help;
     }
@@ -200,22 +200,31 @@ fn command_help(spec: &Spec, node: &Node, path: &[String]) -> String {
 
 /// The description, then the listing.
 fn namespace_help(node: &Node, path: &[String]) -> String {
-    let listing = node.listing(path);
+    let listing = node.listing(path, color(&std::io::stdout()));
     if node.description.is_empty() {
         return listing;
     }
     format!("{}\n\n{listing}", node.description)
 }
 
+/// Color for a terminal, unless `NO_COLOR` is set (no-color.org).
+fn color(stream: &impl IsTerminal) -> Color {
+    let disabled = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+    if disabled || !stream.is_terminal() {
+        return Color::Never;
+    }
+    Color::Always
+}
+
 fn namespace(config: &Config, node: &Node, path: &[String], word: Option<&OsString>) -> ExitCode {
     let errors: String = node.errors().iter().map(|e| format!("{e}\n")).collect();
-    let listing = node.listing(path);
 
     let Some(word) = word else {
         err(&errors);
-        out(&listing);
+        out(&node.listing(path, color(&std::io::stdout())));
         return ExitCode::SUCCESS;
     };
+    let listing = node.listing(path, color(&std::io::stderr()));
 
     let mut words = path.to_vec();
     words.push(word.to_string_lossy().into_owned());

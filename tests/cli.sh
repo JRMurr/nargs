@@ -106,6 +106,11 @@ check_has "deploy a service" "Usage: dev deploy [OPTIONS] [ARGS]..." "target env
 check_has "Usage: dev greet [ARGS]..." "Commands:" "greet loud" -- "$dev" greet -h
 check_has "Usage: dev broken" -- "$dev" broken --help
 check $'odds and ends\n\nmisc echo  print args' "$dev" misc --help
+
+# Color on a terminal only, unless NO_COLOR.
+script=$(nix-build --no-out-link '<nixpkgs>' -A util-linux)/bin/script
+check $'\e[2mmisc\e[0m \e[1;36mecho\e[0m  print args\r' env SHELL="$(command -v bash)" "$script" -qc "$dev misc" /dev/null
+check $'misc echo  print args\r' env SHELL="$(command -v bash)" NO_COLOR=1 "$script" -qc "$dev misc" /dev/null
 check "$("$dev")" "$dev" --help
 # No flags: argv untouched, `--` included.
 check "-- --help" "$dev" misc echo -- --help

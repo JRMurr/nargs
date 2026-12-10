@@ -86,38 +86,82 @@ impl Node {
 
     /// Runnable and described descendants as paths from the root (this node is at `prefix`),
     /// sorted, with descriptions aligned two spaces after the widest path.
-    pub fn listing(&self, prefix: &[String]) -> String {
+    pub fn listing(&self, prefix: &[String], color: Color) -> String {
         let mut rows = Vec::new();
         self.collect_rows(prefix.to_vec(), &mut rows);
         // Stable: equal paths keep tree order.
-        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        rows.sort_by(|a, b| a.path.cmp(&b.path));
 
         let width = rows
             .iter()
-            .map(|(path, _)| path.chars().count())
+            .map(|row| row.path.chars().count())
             .max()
             .unwrap_or(0);
         let mut out = String::new();
-        for (path, description) in rows {
-            out.push_str(&path);
-            if !description.is_empty() {
-                out.push_str(&" ".repeat(width - path.chars().count() + 2));
-                out.push_str(description);
+        for row in rows {
+            out.push_str(&row.render(color));
+            if !row.description.is_empty() {
+                out.push_str(&" ".repeat(width - row.path.chars().count() + 2));
+                out.push_str(row.description);
             }
             out.push('\n');
         }
         out
     }
 
-    fn collect_rows<'a>(&'a self, prefix: Vec<String>, rows: &mut Vec<(String, &'a str)>) {
+    fn collect_rows<'a>(&'a self, prefix: Vec<String>, rows: &mut Vec<Row<'a>>) {
         for child in &self.children {
-            let mut path = prefix.clone();
-            path.push(child.name.clone());
+            let mut words = prefix.clone();
+            words.push(child.name.clone());
             if child.runnable || !child.description.is_empty() {
-                rows.push((path.join(" "), &child.description));
+                rows.push(Row {
+                    path: words.join(" "),
+                    words: words.clone(),
+                    runnable: child.runnable,
+                    description: &child.description,
+                });
             }
-            child.collect_rows(path, rows);
+            child.collect_rows(words, rows);
         }
+    }
+}
+
+/// Whether output gets ANSI colors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Color {
+    Never,
+    Always,
+}
+
+const DIM: &str = "\x1b[2m";
+const COMMAND: &str = "\x1b[1;36m";
+const NAMESPACE: &str = "\x1b[1;34m";
+const RESET: &str = "\x1b[0m";
+
+/// A listing line.
+struct Row<'a> {
+    /// `words` joined by spaces.
+    path: String,
+    words: Vec<String>,
+    runnable: bool,
+    description: &'a str,
+}
+
+impl Row<'_> {
+    /// The path; colored, parent words dim and the last word by kind.
+    fn render(&self, color: Color) -> String {
+        if color == Color::Never {
+            return self.path.clone();
+        }
+
+        let (last, parents) = self.words.split_last().expect("a row has a name");
+        let style = if self.runnable { COMMAND } else { NAMESPACE };
+        let mut out = String::new();
+        if !parents.is_empty() {
+            out.push_str(&format!("{DIM}{}{RESET} ", parents.join(" ")));
+        }
+        out.push_str(&format!("{style}{last}{RESET}"));
+        out
     }
 }
 
@@ -195,11 +239,14 @@ mod tests {
     fn listing_sorts_and_aligns() {
         let root = sample();
         assert_eq!(
-            root.listing(&[]),
+            root.listing(&[], Color::Never),
             "greet        say hello\ngreet loud\nmisc\ntools hello\n"
         );
         let tools = &root.children[1];
-        assert_eq!(tools.listing(&["tools".into()]), "tools hello\n");
+        assert_eq!(
+            tools.listing(&["tools".into()], Color::Never),
+            "tools hello\n"
+        );
     }
 
     #[test]
@@ -207,15 +254,39 @@ mod tests {
         let mut root = sample();
         root.children[1].description = "tool box".into();
         assert_eq!(
-            root.listing(&[]),
+            root.listing(&[], Color::Never),
             "greet        say hello\ngreet loud\nmisc\ntools        tool box\ntools hello\n"
         );
+    }
+
+    /// Parent words dim; a command bold cyan, a namespace bold blue. Padding
+    /// as without color.
+    #[test]
+    fn listing_colors() {
+        let mut root = sample();
+        root.children[1].description = "tool box".into();
+        let colored = root.listing(&[], Color::Always);
+        assert_eq!(
+            colored.lines().take(4).collect::<Vec<_>>(),
+            [
+                "\x1b[1;36mgreet\x1b[0m        say hello",
+                "\x1b[2mgreet\x1b[0m \x1b[1;36mloud\x1b[0m",
+                "\x1b[1;36mmisc\x1b[0m",
+                "\x1b[1;34mtools\x1b[0m        tool box",
+            ]
+        );
+        let plain = colored
+            .replace("\x1b[1;36m", "")
+            .replace("\x1b[1;34m", "")
+            .replace("\x1b[2m", "")
+            .replace("\x1b[0m", "");
+        assert_eq!(plain, root.listing(&[], Color::Never));
     }
 
     #[test]
     fn listing_width_counts_chars() {
         let root = ns("", vec![cmd("é", "x", vec![]), cmd("ab", "y", vec![])]);
-        assert_eq!(root.listing(&[]), "ab  y\né   x\n");
+        assert_eq!(root.listing(&[], Color::Never), "ab  y\né   x\n");
     }
 
     #[test]
