@@ -10,6 +10,7 @@
   tools = callCommands ./commands/tools.nix { greeting = "yo"; };
 
   misc = namespace {
+    _description = "odds and ends";
     echo = command "echo" { description = "print args"; } ''echo "$@"'';
   };
 

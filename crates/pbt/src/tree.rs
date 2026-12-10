@@ -10,7 +10,13 @@ const MAX_CHILDREN: usize = 4;
 const MAX_TEXT: usize = 4;
 
 /// Keys nargs reserves inside a node; never children.
-pub const RESERVED: &[&str] = &["_nargs", "_nargsNamespace", "_wrapper", "_drv"];
+pub const RESERVED: &[&str] = &[
+    "_nargs",
+    "_nargsNamespace",
+    "_wrapper",
+    "_drv",
+    "_description",
+];
 
 /// Names Nix gives meaning to in a derivation or attrset; a child so named
 /// must not change how its parent builds or serializes.
@@ -79,7 +85,8 @@ pub enum Kind {
         arg: String,
         broken: Broken,
     },
-    Namespace,
+    /// `description` is its `_description`.
+    Namespace { description: String },
 }
 
 /// Whether a command's text throws when forced.
@@ -101,6 +108,12 @@ pub struct Node {
 impl Node {
     pub fn is_command(&self) -> bool {
         matches!(self.kind, Kind::Command { .. })
+    }
+
+    pub fn description(&self) -> &str {
+        match &self.kind {
+            Kind::Command { description, .. } | Kind::Namespace { description } => description,
+        }
     }
 
     /// A child the CLI can reach: reserved keys are not children.
@@ -160,7 +173,9 @@ fn node(tc: &TestCase, depth: usize) -> Node {
             broken,
         }
     } else {
-        Kind::Namespace
+        Kind::Namespace {
+            description: tc.draw(text()),
+        }
     };
 
     let wrapper = tc.draw(gs::optional(gs::sampled_from(&WRAPPERS[..])));
@@ -195,7 +210,9 @@ pub fn tree(tc: &TestCase) -> Node {
     let children = children(tc, MAX_DEPTH);
     let mut root = Node {
         id: 0,
-        kind: Kind::Namespace,
+        kind: Kind::Namespace {
+            description: tc.draw(text()),
+        },
         wrapper,
         children,
     };

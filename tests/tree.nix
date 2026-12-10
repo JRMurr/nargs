@@ -6,6 +6,8 @@ let
   inherit (nargs) command namespace;
 
   tree = {
+    _description = "test tree";
+
     _wrapper = { name, script, args, ... }: ''
       echo "wrap ${name} sandbox=${lib.boolToString (args.sandbox or false)}"
       exec ${script} "$@"
@@ -20,6 +22,7 @@ let
     broken = command "broken" { } (throw "must not be forced by meta");
 
     tools = namespace {
+      _description = "lint tools";
       lint = command "lint" { } ''echo lint'';
     };
 
@@ -89,7 +92,7 @@ let
 
   expectedMeta = {
     runnable = false;
-    description = "";
+    description = "test tree";
     error = null;
     # A list, in attr order: as an attrset, keys like `outPath` would break toJSON.
     children = [
@@ -105,7 +108,7 @@ let
       {
         name = "tools";
         runnable = false;
-        description = "";
+        description = "lint tools";
         error = null;
         children = [{ name = "lint"; runnable = true; description = ""; error = null; children = [ ]; }];
       }
@@ -143,6 +146,18 @@ let
       expr = let num = builtins.head (nargs.meta badOpts).children; in
         { inherit (num) description; hasError = builtins.isString num.error; };
       expected = { description = ""; hasError = true; };
+    };
+
+    # A non-string namespace description is an error on that namespace and lists as "".
+    testBadNamespaceDescription = {
+      expr = map (n: { inherit (n) description; hasError = builtins.isString n.error; }) [
+        (nargs.meta { _description = 1; })
+        (builtins.head (nargs.meta { ns = namespace { _description = [ ]; }; }).children)
+      ];
+      expected = [
+        { description = ""; hasError = true; }
+        { description = ""; hasError = true; }
+      ];
     };
 
     testUnknownOptBuildFails = {

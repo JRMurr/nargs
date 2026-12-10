@@ -4,13 +4,14 @@
 # `opts` is nargs's own: `{ description ? ""; args ? {}; }`; `args` goes to wrappers.
 # A namespace node is `{ _nargsNamespace = true; <child> = <node>; ... }`: not runnable.
 # The tree root is a plain attrset of nodes.
+# A namespace or the root may set `_description`, shown when listing and completing.
 # Any node (root included) may set `_wrapper`, scoped to itself and its subtree.
 # Other attrs are ignored, never walked.
 { pkgs }:
 let
   inherit (pkgs) lib;
 
-  reserved = [ "_nargs" "_nargsNamespace" "_wrapper" "_drv" ];
+  reserved = [ "_nargs" "_nargsNamespace" "_wrapper" "_drv" "_description" ];
 
   knownOpts = [ "description" "args" ];
 
@@ -25,6 +26,13 @@ let
     else if !(builtins.isString (opts.description or "")) then
       "nargs: command '${name}': description must be a string, got ${builtins.typeOf opts.description}"
     else null;
+
+  # Like optsError, for a namespace's (or the root's) `_description`.
+  namespaceError = name: node:
+    let d = node._description or "";
+    in
+    if builtins.isString d then null
+    else "nargs: ${if name == null then "root" else "namespace '${name}'"}: _description must be a string, got ${builtins.typeOf d}";
 
   defaultWrapper = { script, ... }: ''exec ${script} "$@"'';
 
@@ -80,18 +88,19 @@ in
   namespace = attrs: attrs // { _nargsNamespace = true; };
 
   # Listing forces each command's `opts` (and its description), never its text.
-  # `error` is a command's opts error or null; building it throws that error.
+  # `error` is a command's opts error, a namespace's `_description` error, or null;
+  # building a command with an error throws it.
   # Children are a list in attr order: as an attrset, a child named `outPath`
   # or `__toString` would change how toJSON prints it.
-  meta = let go = node: {
+  meta = let go = name: node: {
     runnable = isCommand node;
     # "" when invalid: `error` reports it.
     description =
-      let d = if isCommand node then node._nargs.opts.description or "" else "";
+      let d = if isCommand node then node._nargs.opts.description or "" else node._description or "";
       in if builtins.isString d then d else "";
-    error = if isCommand node then node._nargs.error else null;
-    children = lib.mapAttrsToList (name: child: { inherit name; } // go child) (children node);
-  }; in go;
+    error = if isCommand node then node._nargs.error else namespaceError name node;
+    children = lib.mapAttrsToList (name: child: { inherit name; } // go name child) (children node);
+  }; in go null;
 
   # Lazy attrset mirroring the tree; a command's derivation is under `_drv`,
   # apart from its children so none can shadow a derivation attr.

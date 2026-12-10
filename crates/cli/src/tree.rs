@@ -79,7 +79,7 @@ impl Node {
         }
     }
 
-    /// Runnable descendants as paths from the root (this node is at `prefix`),
+    /// Runnable and described descendants as paths from the root (this node is at `prefix`),
     /// sorted, with descriptions aligned two spaces after the widest path.
     pub fn listing(&self, prefix: &[String]) -> String {
         let mut rows = Vec::new();
@@ -108,7 +108,7 @@ impl Node {
         for child in &self.children {
             let mut path = prefix.clone();
             path.push(child.name.clone());
-            if child.runnable {
+            if child.runnable || !child.description.is_empty() {
                 rows.push((path.join(" "), &child.description));
             }
             child.collect_rows(path, rows);
@@ -193,6 +193,16 @@ mod tests {
         );
         let tools = &root.children[1];
         assert_eq!(tools.listing(&["tools".into()]), "tools hello\n");
+    }
+
+    #[test]
+    fn listing_shows_described_namespaces() {
+        let mut root = sample();
+        root.children[1].description = "tool box".into();
+        assert_eq!(
+            root.listing(&[]),
+            "greet        say hello\ngreet loud\nmisc\ntools        tool box\ntools hello\n"
+        );
     }
 
     #[test]

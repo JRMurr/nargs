@@ -75,7 +75,7 @@ check "hello world" "$dev" greet
 check "hello you" "$dev" greet you
 check "HELLO a b" "$dev" greet loud a b
 check "$nixpkgs" "$dev" nixpkgs
-check $'broken\ngreet        say hello\ngreet loud\nmisc echo    print args\nnixpkgs\ntools hello' "$dev"
+check $'broken\ngreet        say hello\ngreet loud\nmisc         odds and ends\nmisc echo    print args\nnixpkgs\ntools        greeting tools\ntools hello' "$dev"
 check "yo" "$dev" tools hello
 check "a b" "$dev" misc echo a b
 check "tools hello" "$dev" tools
@@ -84,7 +84,7 @@ check_exit 125 "$dev" broken
 check_exit 2 "$dev" nope
 
 # Completion: children of the node the typed words reach, with descriptions.
-check $'broken\t\ngreet\tsay hello\nmisc\t\nnixpkgs\t\ntools\t' "$dev" __complete
+check $'broken\t\ngreet\tsay hello\nmisc\todds and ends\nnixpkgs\t\ntools\tgreeting tools' "$dev" __complete
 check $'loud\t' "$dev" __complete greet
 check $'echo\tprint args' "$dev" __complete misc
 check "" "$dev" __complete nope
@@ -94,7 +94,7 @@ check $'echo' complete_bash misc ""
 check $'greet\tsay hello' complete_fish gr
 check $'echo\tprint args' complete_fish misc ""
 check $'echo:print args' complete_zsh misc ""
-check $'broken\ngreet:say hello\nmisc\nnixpkgs\ntools' complete_zsh ""
+check $'broken\ngreet:say hello\nmisc:odds and ends\nnixpkgs\ntools:greeting tools' complete_zsh ""
 # Leaf args fall back to files.
 check "commands.nix" complete_fish misc echo commands.
 "$dev" __completions bash | cmp -s - "$share/bash-completion/completions/dev" || fail "__completions bash differs from shipped file"
@@ -174,8 +174,9 @@ check "from x" "$dev" msg
 bad="$work/bad"
 mkdir -p "$bad"
 cat >"$bad/commands.nix" <<'EOF'
-{ command, ... }: {
+{ command, namespace, ... }: {
   ok = command "ok" { } "echo ok";
+  ns = namespace { _description = 1; x = command "x" { } "echo x"; };
   typo = command "typo" { descrption = "x"; } "echo typo";
   num = command "num" { description = 1; } "echo num";
   fails = command "fails" { } "exit 3";
@@ -190,10 +191,12 @@ check_err "num.*description" "$dev" num
 # The command's own exit code passes through.
 check_exit 3 "$dev" fails
 # Listing still succeeds; the bad command is reported on stderr.
-check $'fails\nnum\nok\ntypo' "$dev"
+check $'fails\nns x\nnum\nok\ntypo' "$dev"
 grep -q "typo.*unknown option" "$work/stderr" || fail "listing stderr lacks typo error: $(cat "$work/stderr")"
 grep -q "num.*description" "$work/stderr" || fail "listing stderr lacks num error: $(cat "$work/stderr")"
-check $'fails\t\nnum\t\nok\t\ntypo\t' "$dev" __complete
+grep -q "ns.*_description" "$work/stderr" || fail "listing stderr lacks ns error: $(cat "$work/stderr")"
+check "x" "$dev" ns x
+check $'fails\t\nns\t\nnum\t\nok\t\ntypo\t' "$dev" __complete
 
 # Settings baked into the CLI do not leak into commands; the user's override does.
 leak="$work/leak"

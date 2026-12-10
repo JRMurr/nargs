@@ -89,7 +89,7 @@ fn run_output(chain: &[(usize, Wrapper)], id: usize, arg: &str, args: &[String])
     out
 }
 
-/// Runnable descendants as `path  description`, sorted, descriptions aligned.
+/// Runnable and described descendants as `path  description`, sorted, descriptions aligned.
 fn listing(node: &Node, prefix: &[String]) -> String {
     let mut rows = Vec::new();
     commands(node, prefix.to_vec(), &mut rows);
@@ -117,8 +117,8 @@ fn commands(node: &Node, path: Vec<String>, rows: &mut Vec<(String, String)>) {
     for (key, child) in node.kids() {
         let mut path = path.clone();
         path.push(key.clone());
-        if let Kind::Command { description, .. } = &child.kind {
-            rows.push((path.join(" "), description.clone()));
+        if child.is_command() || !child.description().is_empty() {
+            rows.push((path.join(" "), child.description().to_string()));
         }
         commands(child, path, rows);
     }
@@ -133,11 +133,7 @@ pub fn complete(root: &Node, words: &[String]) -> String {
 
     let mut out = String::new();
     for (key, child) in nodes.last().unwrap().kids() {
-        let description = match &child.kind {
-            Kind::Command { description, .. } => description.as_str(),
-            Kind::Namespace => "",
-        };
-        out.push_str(&format!("{key}\t{description}\n"));
+        out.push_str(&format!("{key}\t{}\n", child.description()));
     }
     out
 }

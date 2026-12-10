@@ -43,18 +43,21 @@ migrating --all
   db = callCommands ./commands/db.nix { inherit pkgs; };
 
   tools = namespace {
+    _description = "linters";
     lint = command "lint" { } ''echo lint'';
   };
 }
 
 # commands/db.nix
 { pkgs, command, ... }: {
+  _description = "database tools";
   migrate = command "migrate" { } ''${pkgs.sqlite}/bin/sqlite3 db.sqlite < migrate.sql'';
 }
 ```
 
 `dev db migrate` runs a command; `dev db` lists the namespace. Plain attrsets are not walked:
 mark them with `namespace` (or use `callCommands`). A file that returns a `command` stays runnable.
+`_description` on a namespace, a commands file or the root is shown by listing and completion.
 
 ## Wrappers
 
@@ -158,7 +161,7 @@ Project root: `NARGS_ROOT`, else git toplevel if it contains `file`, else neares
 Exit codes: the command's own; `2` for an unknown command; `125` when nargs fails before running it
 (eval, build, invalid `opts`). A command that exits `125` itself is indistinguishable.
 
-Reserved keys, never commands: `_nargs`, `_nargsNamespace`, `_wrapper`, `_drv`. Top-level `__complete` and `__completions` are taken by the CLI.
+Reserved keys, never commands: `_nargs`, `_nargsNamespace`, `_wrapper`, `_description`, `_drv`. Top-level `__complete` and `__completions` are taken by the CLI.
 
 [iets](https://github.com/numtide/iets) caches evaluation: a warm `dev greet` takes ~60 ms vs ~650 ms with nix.
 The flake bundles it. Add `https://cache.numtide.com` as a substituter or iets builds from source;

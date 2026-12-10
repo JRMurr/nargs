@@ -7,7 +7,7 @@ type CommandArgs = { ... };
 type CommandOpts = { description?: string, args?: CommandArgs };
 
 type Command = { _nargs: { name: string, opts: CommandOpts, text: string }, ... };
-type Namespace = { _nargsNamespace: bool, ... };
+type Namespace = { _nargsNamespace: bool, _description?: string, ... };
 
 # What a `_wrapper` receives. It returns bash text; runtime args are "$@".
 #   script: the next layer in; `exec ${script} "$@"` runs it.

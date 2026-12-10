@@ -29,6 +29,9 @@ pub fn string(s: &str) -> String {
 
 fn attrs(node: &Node) -> String {
     let mut out = String::from("{\n");
+    if let Kind::Namespace { description } = &node.kind {
+        out.push_str(&format!("  _description = {};\n", string(description)));
+    }
     if let Some(wrapper) = node.wrapper {
         out.push_str(&format!("  _wrapper = {};\n", wrapper_fn(wrapper, node.id)));
     }
