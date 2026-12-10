@@ -3,20 +3,33 @@
 # Values for wrappers: `opts.args`. Reaches every `_wrapper` level as `args`.
 type CommandArgs = { ... };
 
-# nargs's own options, the second argument to `command`. Unknown keys fail at eval time.
-type CommandOpts = { description?: string, args?: CommandArgs };
+# A flag, parsed from argv at runtime. type: "string" (default) | "bool" | "list".
+# default: a string for "string", a list of strings for "list"; bools have none.
+type FlagSpec = { short?: string, description?: string, type?: string, default?: string | [string] };
 
-type Command = { _nargs: { name: string, opts: CommandOpts, text: string }, ... };
+# What `flags.<name>` gives text and wrappers: interpolates as a quoted shell
+# word (a list as its words); `var` names the variable, for inside "...".
+type FlagValue = { var: string, __toString: FlagValue -> string, ... };
+type Flags = { _: FlagValue };
+
+# nargs's own options, the second argument to `command`. Unknown keys fail at eval time.
+type CommandOpts = { description?: string, args?: CommandArgs, flags?: { _: FlagSpec } };
+
+# Bash, or a function of the flags' values (required when flags are declared).
+type CommandText = string | ({ flags: Flags, ... } -> string);
+
+type Command = { _nargs: { name: string, opts: CommandOpts, text: CommandText }, ... };
 type Namespace = { _nargsNamespace: bool, _description?: string, ... };
 
 # What a `_wrapper` receives. It returns bash text; runtime args are "$@".
 #   script: the next layer in; `exec ${script} "$@"` runs it.
 #   parent: runs text inside the enclosing wrapper (identity at the root).
-type WrapperInput = { name: string, script: Derivation, args: CommandArgs, parent: string -> string };
+#   flags: the command's flag values (empty without flags).
+type WrapperInput = { name: string, script: Derivation, args: CommandArgs, flags: Flags, parent: string -> string };
 type Wrapper = WrapperInput -> string;
 
 # Args nargs passes to commands files (only those declared without a default).
-val command :: string -> CommandOpts -> string -> Command;
+val command :: string -> CommandOpts -> CommandText -> Command;
 val namespace :: { ... } -> Namespace;
 val callCommands :: (path | ({ ... } -> { ... })) -> { ... } -> (Command | Namespace);
 val pkgs :: Pkgs;

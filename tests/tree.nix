@@ -1,8 +1,9 @@
 # Sandbox-safe tests for lib/tree.nix: build command scripts and run them directly.
-{ pkgs }:
+# `cli`: the nargs binary, which commands with flags call to parse them.
+{ pkgs, cli }:
 let
   inherit (pkgs) lib;
-  nargs = import ../lib/tree.nix { inherit pkgs; };
+  nargs = import ../lib/tree.nix { inherit pkgs cli; };
   inherit (nargs) command namespace;
 
   tree = {
@@ -44,7 +45,7 @@ let
     top = command "top" { } ''echo "top $*"'';
 
     extend = namespace {
-      _wrapper = { name, script, args, parent }: parent ''
+      _wrapper = { name, script, args, parent, flags }: parent ''
         echo "ns ${name} tag=${args.tag or "-"}"
         exec ${script} "$@"
       '';
@@ -81,6 +82,59 @@ let
     typo = command "typo" { descrption = "x"; } "true";
     num = command "num" { description = 1; } "true";
   };
+
+  deployFlags = {
+    env = { short = "e"; description = "target"; default = "staging"; };
+    dry-run = { short = "n"; type = "bool"; };
+    tag = { type = "list"; };
+  };
+
+  # Values reach the wrapper and the text; positionals stay in "$@".
+  # A wrapper covers commands with other flags, hence `or`.
+  flagged = {
+    _wrapper = { script, flags, ... }: ''
+      echo -n "wrap "; printf '%s|' ${flags.env or "none"} ${flags.tag or ""}; echo
+      exec ${script} "$@"
+    '';
+
+    deploy = command "deploy" { flags = deployFlags; } ({ flags, ... }: ''
+      printf '%s|' ${flags.env} ${flags.dry-run} ${flags.tag} "$@"; echo
+      # Values don't leak into the command's children.
+      env | grep -c '^__nargs_' || true
+    '');
+
+    # A nested wrapper is its own script: lists must reach it too.
+    nested = namespace {
+      _wrapper = { script, flags, parent, ... }: parent ''
+        echo -n "nested "; printf '%s|' ${flags.tag}; echo
+        exec ${script} "$@"
+      '';
+      cmd = command "cmd" { flags.tag.type = "list"; } ({ flags, ... }: ''
+        echo -n "cmd "; printf '%s|' ${flags.tag}; echo
+      '');
+    };
+  };
+
+  # Each is an error: data on the command, not a throw.
+  flagErrors = map (flags: command "c" { inherit flags; } ({ flags, ... }: "true")) [
+    1
+    { a_b = { }; }
+    { help = { }; }
+    { x = 1; }
+    { x.typo = 1; }
+    { x.type = "int"; }
+    { x.short = "ab"; }
+    { x.short = "h"; }
+    { a.short = "a"; b.short = "a"; }
+    { x.description = 1; }
+    { x = { type = "bool"; default = true; }; }
+    { x.default = 1; }
+    { x = { type = "list"; default = "a"; }; }
+    { x = { type = "list"; default = [ 1 ]; }; }
+  ] ++ [
+    # Values only reach function text.
+    (command "c" { flags.x = { }; } "true")
+  ];
 
   # Children named like derivation attrs must not clobber the parent's derivation.
   shadow = {
@@ -160,6 +214,24 @@ let
       ];
     };
 
+    testFlagErrors = {
+      expr = map (c: builtins.isString c._nargs.error) flagErrors;
+      expected = map (_: true) flagErrors;
+    };
+
+    testFlagsValid = {
+      expr = (command "c" { flags = deployFlags; } ({ flags, ... }: "true"))._nargs.error;
+      expected = null;
+    };
+
+    # Listing never forces text, even to check it is a function.
+    testFlaggedTextNotForced = {
+      expr = (builtins.head (nargs.meta {
+        c = command "c" { flags.x = { }; } (throw "text forced");
+      }).children).error;
+      expected = null;
+    };
+
     testUnknownOptBuildFails = {
       expr = (builtins.tryEval (nargs.drvs badOpts).typo._drv.drvPath).success;
       expected = false;
@@ -196,6 +268,7 @@ let
   plainDrvs = nargs.drvs plain;
   layeredDrvs = nargs.drvs layered;
   shadowDrvs = nargs.drvs shadow;
+  flaggedDrvs = nargs.drvs flagged;
 in
 assert lib.assertMsg (evalTests == [ ]) "eval tests failed: ${builtins.toJSON evalTests}";
 pkgs.runCommand "nargs-tree-tests" { } ''
@@ -220,6 +293,15 @@ pkgs.runCommand "nargs-tree-tests" { } ''
   check $'override\ndeeper\ncmd' ${layeredDrvs.override.deeper.cmd._drv}
   check $'root tag=-\ncmd-level\nwrapped' ${layeredDrvs.wrapped._drv}
   check $'root tag=-\ncmd-level\nchild' ${layeredDrvs.wrapped.child._drv}
+
+  # No flags declared: args pass through untouched.
+  check 'hi --nope' ${plainDrvs.hi._drv} --nope
+
+  check $'wrap prod|a b|\nprod|true|a b|x|--tag|\n0' ${flaggedDrvs.deploy._drv} -n --tag 'a b' x --env prod -- --tag
+  check $'wrap staging|\nstaging|false|\n0' ${flaggedDrvs.deploy._drv}
+  check $'wrap none|a|b|\nnested a|b|\ncmd a|b|' ${flaggedDrvs.nested.cmd._drv} --tag a --tag b
+  code=0; ${flaggedDrvs.deploy._drv} --nope 2>/dev/null || code=$?
+  [[ $code == 2 ]] || { echo "FAIL: unknown flag exited $code, want 2"; exit 1; }
 
   check 'db' ${shadowDrvs.db._drv}
   check 'type' ${shadowDrvs.db.type._drv}

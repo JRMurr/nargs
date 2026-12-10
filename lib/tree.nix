@@ -1,30 +1,38 @@
 # Command tree: definition, metadata and build.
 #
 # A command node is `{ _nargs = { name; opts; text; }; <child> = <node>; ... }`.
-# `opts` is nargs's own: `{ description ? ""; args ? {}; }`; `args` goes to wrappers.
+# `opts` is nargs's own: `{ description ? ""; args ? {}; flags ? {}; }`; `args` goes
+# to wrappers, `flags` are parsed at runtime (see flags.nix).
+# `text` is bash, or a function `{ flags }: bash` (required with flags).
 # A namespace node is `{ _nargsNamespace = true; <child> = <node>; ... }`: not runnable.
 # The tree root is a plain attrset of nodes.
 # A namespace or the root may set `_description`, shown when listing and completing.
 # Any node (root included) may set `_wrapper`, scoped to itself and its subtree.
 # Other attrs are ignored, never walked.
-{ pkgs }:
+# `cli`: the nargs binary, which commands with flags call to parse them.
+{ pkgs, cli ? null }:
 let
   inherit (pkgs) lib;
+  flags = import ./flags.nix { inherit lib; };
 
   reserved = [ "_nargs" "_nargsNamespace" "_wrapper" "_drv" "_description" ];
 
-  knownOpts = [ "description" "args" ];
+  knownOpts = [ "description" "args" "flags" ];
 
   # Error message for keys nargs doesn't know (e.g. a typo or a wrapper value
-  # outside `args`) or a non-string description, or null. Data, not a throw:
-  # one bad command must not break listing or running the others.
-  optsError = name: opts:
-    let unknown = builtins.filter (k: !(builtins.elem k knownOpts)) (builtins.attrNames opts);
+  # outside `args`), a non-string description or bad flags, or null. Data, not
+  # a throw: one bad command must not break listing or running the others.
+  optsError = name: opts: text:
+    let
+      unknown = builtins.filter (k: !(builtins.elem k knownOpts)) (builtins.attrNames opts);
+      flagsError = flags.error (opts.flags or { }) text;
     in
     if unknown != [ ] then
       "nargs: command '${name}': unknown option(s) ${builtins.toJSON unknown}; known: ${builtins.toJSON knownOpts}; wrapper values go under `args`"
     else if !(builtins.isString (opts.description or "")) then
       "nargs: command '${name}': description must be a string, got ${builtins.typeOf opts.description}"
+    else if flagsError != null then
+      "nargs: command '${name}': ${flagsError}"
     else null;
 
   # Like optsError, for a namespace's (or the root's) `_description`.
@@ -47,7 +55,7 @@ let
     node;
 
   # The wrapping in effect for a subtree.
-  #   wrap     : { name, script, args } -> text   the composed wrapper
+  #   wrap     : { name, script, args, flags } -> text   the composed wrapper
   #   parentOf : req -> text -> text             a nested `_wrapper`'s `parent`
   rootScope = {
     wrap = defaultWrapper;
@@ -61,17 +69,30 @@ let
       let wrap = req: node._wrapper (req // { parent = outer.parentOf req; });
       in {
         inherit wrap;
-        parentOf = req: text: wrap (req // { script = pkgs.writeShellScript "${req.name}-wrap" text; });
+        # Its own script, so list flags are rebuilt there too.
+        parentOf = req: text: wrap (req // {
+          script = pkgs.writeShellScript "${req.name}-wrap" (flags.rebuild req.flags + text);
+        });
       };
 
+  # Without flags, argv reaches the wrapper and text untouched. With them, the
+  # outermost script parses argv first: wrappers and text see the values and
+  # only the positionals in "$@".
   toDrv = scope: node:
     let
-      inherit (node._nargs) name text error;
-      args = node._nargs.opts.args or { };
-      script = pkgs.writeShellScript "${name}-inner" text;
+      inherit (node._nargs) name opts error;
+      declared = opts.flags or { };
+      vals = flags.values declared;
+      text = if builtins.isFunction node._nargs.text then node._nargs.text { flags = vals; } else node._nargs.text;
+      script = pkgs.writeShellScript "${name}-inner" (flags.inner vals + text);
+      wrapped = scope.wrap { inherit name script; args = opts.args or { }; flags = vals; };
+      specFile = pkgs.writeText "${name}-flags.json" (builtins.toJSON (flags.spec name declared));
+      parse =
+        if cli == null then throw "nargs: command '${name}': flags need the nargs CLI (tree.nix `cli`)"
+        else flags.parse cli specFile vals;
     in
     if error != null then throw error
-    else pkgs.writeShellScript name (scope.wrap { inherit name script args; });
+    else pkgs.writeShellScript name (lib.optionalString (declared != { }) parse + wrapped);
 
   drvsWith = outer: node:
     let
@@ -83,7 +104,7 @@ in
 {
   inherit isCommand;
 
-  command = name: opts: text: { _nargs = { inherit name text opts; error = optsError name opts; }; };
+  command = name: opts: text: { _nargs = { inherit name text opts; error = optsError name opts text; }; };
 
   namespace = attrs: attrs // { _nargsNamespace = true; };
 

@@ -4,6 +4,19 @@
     loud = command "loud" { } ''echo "HELLO $*"'';
   };
 
+  # Flags are parsed before the text runs; "$@" holds the rest. Inside a
+  # double-quoted string, use the variable name (`.var`), not the quoted word.
+  deploy = command "deploy" {
+    description = "deploy a service";
+    flags = {
+      env = { short = "e"; description = "target environment"; default = "staging"; };
+      dry-run = { short = "n"; type = "bool"; };
+    };
+  } ({ flags, ... }: ''
+    if ${flags.dry-run}; then echo -n "would deploy"; else echo -n "deploying"; fi
+    echo " $* to ''${${flags.env.var}}"
+  '');
+
   # Never evaluated unless run: only the requested command is built.
   broken = command "broken" { } (throw "broken command evaluated");
 

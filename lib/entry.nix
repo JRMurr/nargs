@@ -1,6 +1,7 @@
 # Evaluated by the CLI at runtime. All args are strings.
 # `path`: JSON list of keys to the command `drv` builds.
-{ root, file, inputs ? "auto", nixpkgs, path ? "[]" }:
+# `cli`: the nargs binary, which commands with flags call.
+{ root, file, inputs ? "auto", nixpkgs, cli, path ? "[]" }:
 let
   useFlake = inputs == "flake" || (inputs == "auto" && builtins.pathExists (root + "/flake.nix"));
   flake = if useFlake then import ./flake.nix { inherit root; } else { inputs = { }; };
@@ -11,7 +12,7 @@ let
     then flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem}
     else import (flake.inputs.nixpkgs or nixpkgs) { };
 
-  nargs = import ./tree.nix { pkgs = basePkgs; };
+  nargs = import ./tree.nix { pkgs = basePkgs; inherit cli; };
 
   # Supplied only when declared without a default, so a default such as an
   # overlaid `pkgs` wins. `self` exists only for flakes.

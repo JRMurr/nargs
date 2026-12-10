@@ -59,10 +59,38 @@ migrating --all
 mark them with `namespace` (or use `callCommands`). A file that returns a `command` stays runnable.
 `_description` on a namespace, a commands file or the root is shown by listing and completion.
 
+## Flags
+
+Declare flags in `opts.flags` and write the text as a function of their values. The CLI parses
+them before the command runs; `"$@"` holds the remaining args.
+
+```nix
+deploy = command "deploy" {
+  flags = {
+    env = { short = "e"; description = "target"; default = "staging"; };  # string: last one wins
+    dry-run = { short = "n"; type = "bool"; };                             # false unless given
+    tag = { type = "list"; };                                              # repeatable
+  };
+} ({ flags, ... }: ''
+  if ${flags.dry-run}; then echo "would deploy"; fi
+  deploy --env ${flags.env} --tags ${flags.tag} "$@"
+'');
+```
+
+```console
+$ dev deploy web -n --tag a --tag b -e prod
+```
+
+`${flags.x}` is a quoted shell word (a list: its words). Inside a double-quoted shell string, use
+the variable name instead; in a `''` string: `"to ''${${flags.env.var}}"`. Flags go anywhere in argv; `--` ends them.
+An unknown flag or a missing value exits `2`. `--help` and `-h` are reserved. Flags with plain
+string text are an error; commands without flags get argv untouched.
+
 ## Wrappers
 
 `_wrapper` may sit on any node (root, namespace or command) and applies to that subtree.
-It receives `{ name, script, args, parent }` and returns bash text; `script` is the next layer in.
+It receives `{ name, script, args, flags, parent }` and returns bash text; `script` is the next layer in.
+`flags` holds the command's flag values (`{}` without flags); `"$@"` is then only the positionals.
 A nested wrapper replaces the outer one; call `parent text` to run inside it instead.
 
 ```nix
@@ -89,7 +117,8 @@ A nested wrapper replaces the outer one; call `parent text` to run inside it ins
 
 Supplied only when declared without a default.
 
-- `command`: `command name opts text`. `opts`: `description` (shown by `dev`), `args` (given to wrappers). Other keys are an error.
+- `command`: `command name opts text`. `opts`: `description` (shown by `dev`), `args` (given to wrappers),
+  `flags` (see above). Other keys are an error. `text`: bash, or `{ flags, ... }: bash`.
 - `namespace`, `callCommands`: see above.
 - `inputs`: flake inputs, read from the project's `flake.lock` at runtime. Without a flake: `{}`.
 - `self`: the project flake's outputs. Only for flake projects. The project is not copied unless you interpolate `${self}`.

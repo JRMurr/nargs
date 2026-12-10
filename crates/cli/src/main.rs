@@ -1,10 +1,12 @@
 //! `<name> [words...] [args...]`: runs the command the longest prefix of words
 //! names with the remaining args, or lists the namespace it names.
 //! `__complete words...` and `__completions <shell>` serve shell completion.
+//! `__parse <spec> args...` parses a command's flags; its scripts call it.
 
 mod completions;
 mod config;
 mod eval;
+mod flags;
 mod root;
 mod tree;
 
@@ -24,6 +26,7 @@ const EXIT_NARGS: u8 = 125;
 
 const COMPLETE: &str = "__complete";
 const COMPLETIONS: &str = "__completions";
+const PARSE: &str = "__parse";
 
 /// Why nargs stopped before running a command.
 enum Failure {
@@ -50,6 +53,11 @@ impl From<eval::Error> for Failure {
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // Built commands call this without mkCli's settings.
+    if args.first().is_some_and(|a| a == PARSE) {
+        return parse_flags(&args[1..]);
+    }
+
     let config = match Config::from_env() {
         Ok(config) => config,
         Err(message) => return fail("nargs", Failure::Message(message)),
@@ -58,6 +66,35 @@ fn main() -> ExitCode {
     match run(&config, &args) {
         Ok(code) => code,
         Err(failure) => fail(&config.name, failure),
+    }
+}
+
+/// `__parse <spec.json> args...`: prints bash that exports the flags' values and
+/// sets `$@` to the positionals. Bad args: usage on stderr, exit 2.
+fn parse_flags(args: &[OsString]) -> ExitCode {
+    let Some((spec_path, rest)) = args.split_first() else {
+        return fail("nargs", Failure::Message(format!("{PARSE}: no spec")));
+    };
+    let spec = std::fs::read(spec_path)
+        .map_err(|e| e.to_string())
+        .and_then(|json| flags::Spec::parse_json(&json).map_err(|e| e.to_string()));
+    let spec = match spec {
+        Ok(spec) => spec,
+        Err(e) => {
+            let message = format!("{PARSE}: {}: {e}", spec_path.to_string_lossy());
+            return fail("nargs", Failure::Message(message));
+        }
+    };
+
+    match spec.parse(rest) {
+        Ok(parsed) => {
+            let _ = std::io::stdout().write_all(&spec.shell(&parsed));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            err(&e.render().to_string());
+            ExitCode::from(EXIT_USAGE)
+        }
     }
 }
 
@@ -84,7 +121,8 @@ fn run(config: &Config, args: &[OsString]) -> Result<ExitCode, Failure> {
     let root = root::find(&config.file)?;
     let kind = eval::Kind::parse(&config.evaluator)
         .ok_or_else(|| format!("unknown evaluator: {}", config.evaluator))?;
-    let evaluator = Evaluator::new(kind, config, &root);
+    let cli = std::env::current_exe().map_err(|e| format!("own path: {e}"))?;
+    let evaluator = Evaluator::new(kind, config, &root, &cli);
     let meta = evaluator.meta()?;
     let tree = Node::parse(&meta).map_err(|e| format!("bad meta from evaluator: {e}"))?;
 

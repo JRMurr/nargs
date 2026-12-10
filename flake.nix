@@ -30,7 +30,7 @@
         cli = (cliFor pkgs).package;
         cli-tests = (cliFor pkgs).tests;
         inherit (cliFor pkgs) clippy fmt;
-        tree = import ./tests/tree.nix { inherit pkgs; };
+        tree = import ./tests/tree.nix { inherit pkgs; cli = lib.getExe (cliFor pkgs).package; };
         mkcli = import ./tests/mkcli.nix { inherit pkgs; inherit (self.lib) mkCli; };
       });
 

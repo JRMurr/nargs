@@ -39,13 +39,15 @@ pub struct Evaluator {
 }
 
 impl Evaluator {
-    pub fn new(kind: Kind, config: &Config, root: &Path) -> Evaluator {
+    /// `cli`: this binary, which commands with flags call to parse them.
+    pub fn new(kind: Kind, config: &Config, root: &Path, cli: &Path) -> Evaluator {
         let mut entry: Vec<OsString> = vec![config.lib.join("entry.nix").into()];
         let args = [
             ("root", root.as_os_str()),
             ("file", config.file.as_ref()),
             ("inputs", config.inputs.as_ref()),
             ("nixpkgs", config.nixpkgs.as_ref()),
+            ("cli", cli.as_os_str()),
         ];
         for (name, value) in args {
             entry.extend(["--argstr".into(), name.into(), value.into()]);

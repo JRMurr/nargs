@@ -75,7 +75,7 @@ check "hello world" "$dev" greet
 check "hello you" "$dev" greet you
 check "HELLO a b" "$dev" greet loud a b
 check "$nixpkgs" "$dev" nixpkgs
-check $'broken\ngreet        say hello\ngreet loud\nmisc         odds and ends\nmisc echo    print args\nnixpkgs\ntools        greeting tools\ntools hello' "$dev"
+check $'broken\ndeploy       deploy a service\ngreet        say hello\ngreet loud\nmisc         odds and ends\nmisc echo    print args\nnixpkgs\ntools        greeting tools\ntools hello' "$dev"
 check "yo" "$dev" tools hello
 check "a b" "$dev" misc echo a b
 check "tools hello" "$dev" tools
@@ -83,8 +83,15 @@ check_exit 2 "$dev" tools nope
 check_exit 125 "$dev" broken
 check_exit 2 "$dev" nope
 
+# Flags: parsed anywhere, defaulted, rejected when unknown.
+check "deploying web api to staging" "$dev" deploy web api
+check "would deploy web to prod" "$dev" deploy web -ne prod
+check "deploying --help to prod" "$dev" deploy --env=prod -- --help
+check_exit 2 "$dev" deploy --nope
+check_err "unexpected argument '--nope'" "$dev" deploy --nope
+
 # Completion: children of the node the typed words reach, with descriptions.
-check $'broken\t\ngreet\tsay hello\nmisc\todds and ends\nnixpkgs\t\ntools\tgreeting tools' "$dev" __complete
+check $'broken\t\ndeploy\tdeploy a service\ngreet\tsay hello\nmisc\todds and ends\nnixpkgs\t\ntools\tgreeting tools' "$dev" __complete
 check $'loud\t' "$dev" __complete greet
 check $'echo\tprint args' "$dev" __complete misc
 check "" "$dev" __complete nope
@@ -94,7 +101,7 @@ check $'echo' complete_bash misc ""
 check $'greet\tsay hello' complete_fish gr
 check $'echo\tprint args' complete_fish misc ""
 check $'echo:print args' complete_zsh misc ""
-check $'broken\ngreet:say hello\nmisc:odds and ends\nnixpkgs\ntools:greeting tools' complete_zsh ""
+check $'broken\ndeploy:deploy a service\ngreet:say hello\nmisc:odds and ends\nnixpkgs\ntools:greeting tools' complete_zsh ""
 # Leaf args fall back to files.
 check "commands.nix" complete_fish misc echo commands.
 "$dev" __completions bash | cmp -s - "$share/bash-completion/completions/dev" || fail "__completions bash differs from shipped file"
